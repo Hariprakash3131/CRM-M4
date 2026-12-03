@@ -37,7 +37,15 @@ export default function PreCheck() {
 
   const checkFace = async () => {
     setFace({ state: 'checking' });
-    const shot = await takeScreenshot(video.current);
+    // The camera can be "on" a moment before the first picture arrives – wait for it (up to 3 s).
+    const v = video.current;
+    if (v && !v.videoWidth) {
+      await new Promise((resolve) => {
+        const t = setTimeout(resolve, 3000);
+        v.addEventListener('loadeddata', () => { clearTimeout(t); resolve(); }, { once: true });
+      });
+    }
+    const shot = await takeScreenshot(v);
     if (!shot) { setFace({ state: 'fail', msg: 'Turn on your camera first.' }); return; }
     try {
       const r = await m4.faceMatch(token, shot);
