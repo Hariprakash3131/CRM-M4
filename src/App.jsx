@@ -1,48 +1,44 @@
-import { useState } from 'react';
-import { Navigate, Route, Routes, Link } from 'react-router-dom';
+// HireIQ frontend (M1–M5). Public career site, sign-in, the staff app and the candidate portal.
+// Offers, onboarding (M6), the client portal (M7) and the chatbot are built by other teams.
+import { Navigate, Route, Routes } from 'react-router-dom';
 import StaffLayout from './layout/StaffLayout';
 import CandidateLayout from './layout/CandidateLayout';
+import PublicLayout from './layout/PublicLayout';
+import Login from './modules/m1/pages/Login';
+import Setup from './modules/m1/pages/Setup';
+import SessionEnded from './modules/m1/pages/SessionEnded';
+import ClientHome from './modules/m1/pages/ClientHome';
+import Marketplace from './modules/m1/pages/Marketplace';
+import { landingFor } from './modules/m1/landing';
+import { m1Routes } from './modules/m1/routes';
+import { m2Routes } from './modules/m2/routes';
+import { m3Routes } from './modules/m3/routes';
 import { m4Routes } from './modules/m4/routes';
-import { DEMO_USERS, currentUser, setDemoRole } from './shared/auth';
+import { m5Routes } from './modules/m5/routes';
+import { currentUser } from './shared/auth';
+import NoAccess from './shared/components/NoAccess';
 
-// Demo start page: links to every M4 screen and a role switch to check what each role can see.
-function Home() {
-  const [role, setRole] = useState(currentUser().role);
-  const pick = (r) => { setDemoRole(r); setRole(r); };
-  const links = [
-    ['Question bank', '/assessments/questions', 'Staff'], ['Tests', '/assessments/tests', 'Staff'], ['Test builder', '/assessments/tests/7', 'Staff'],
-    ['Results', '/assessments/results', 'Staff'], ['Test report', '/assessments/reports/31', 'Staff'],
-    ['Integrity review queue', '/proctoring/review', 'Staff'], ['Integrity review', '/proctoring/review/31', 'Staff'],
-    ['Test pre-check (freeze after 3rd strike)', '/test/demo-token', 'Candidate'], ['Test pre-check (end after 3rd strike)', '/test/demo-terminate', 'Candidate'],
-    ['Expired test link', '/test/expired', 'Candidate'],
-  ];
-  return (
-    <div className="mx-auto max-w-xl p-8">
-      <h1 className="h1">HireIQ · M4 Aptitude test and proctoring</h1>
-      <p className="sub mt-2">Frontend by Hari Prakash. Demo data is fictional.</p>
-      <label className="label mt-6">Signed in as (demo role)
-        <select className="input" value={role} onChange={(e) => pick(e.target.value)}>
-          {Object.entries(DEMO_USERS).map(([k, u]) => <option key={k} value={k}>{u.roleName} · {u.name}</option>)}
-        </select>
-      </label>
-      <div className="mt-6 flex flex-col gap-2">
-        {links.map(([t, to, who]) => (
-          <Link key={to} to={to} className="card flex items-center justify-between py-3 hover:border-brand-200">
-            <span className="font-bold">{t}</span><span className="text-xs text-muted">{who}</span>
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
+function Start() {
+  const u = currentUser();
+  return <Navigate to={u.kind === 'guest' ? '/login' : landingFor(u)} replace />;
 }
 
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<Home />} />
-      <Route element={<StaffLayout />}>{m4Routes.staff}</Route>
-      <Route element={<CandidateLayout />}>{m4Routes.candidate}</Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="/" element={<Start />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/setup" element={<Setup />} />
+      <Route path="/session-ended" element={<SessionEnded />} />
+      <Route path="/client" element={<ClientHome />} />
+      <Route path="/marketplace" element={<Marketplace />} />
+      <Route element={<PublicLayout />}>{m2Routes.public}<Route path="/portal/login" element={<Login fixedKind="candidate" />} /></Route>
+      <Route element={<StaffLayout />}>
+        {m1Routes.staff}{m2Routes.staff}{m3Routes.staff}{m4Routes.staff}{m5Routes.staff}
+        <Route path="/no-access" element={<NoAccess />} />
+      </Route>
+      <Route element={<CandidateLayout />}>{m2Routes.candidate}{m4Routes.candidate}{m5Routes.candidate}</Route>
+      <Route path="*" element={<Start />} />
     </Routes>
   );
 }

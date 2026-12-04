@@ -6,7 +6,7 @@ import { errorText } from '../../../api/client';
 import useLoad from '../../../shared/hooks/useLoad';
 import { can } from '../../../shared/auth';
 import StateView from '../../../shared/components/StateView';
-import { Badge, Card, Icon, PageHeader, Toast } from '../../../shared/components/ui';
+import { Badge, Card, Icon, Modal, PageHeader, Toast } from '../../../shared/components/ui';
 import { VIOLATIONS } from '../proctoring/violations';
 import { LEVELS, TOPICS } from '../constants';
 import AssessmentTabs from '../components/AssessmentTabs';
@@ -60,6 +60,7 @@ function Builder({ initial, isNew, testId }) {
   const bank = useLoad(() => m4.bankSummary(), [], () => false);
   const [f, setF] = useState(() => ({ ...structuredClone(initial), points: { ...BLANK.points, ...initial.points } }));
   const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState(false); // what the candidate sees before starting
   // A message carried over from the save that created this test (the page reopens on its new address)
   const [toast, setToast] = useState(() => location.state?.toast || null);
   const readOnly = !can(isNew ? 'assessments.create' : 'assessments.update');
@@ -103,7 +104,7 @@ function Builder({ initial, isNew, testId }) {
     <>
       <AssessmentTabs />
       <PageHeader title="Test builder" sub={`Assessments · ${f.status === 'published' ? 'published' : ago(f.saved_at)}`}>
-        <a className="btn-ghost" href="/test/demo-token" target="_blank" rel="noreferrer"><Icon name="eye" />Preview as candidate</a>
+        <button className="btn-ghost" onClick={() => setPreview(true)}><Icon name="eye" />Preview as candidate</button>
         {!readOnly && f.status !== 'published' && <button className="btn-ghost" onClick={() => save(false)} disabled={saving}><Icon name="save" />Save draft</button>}
         {!readOnly && <button className="btn-primary" onClick={() => save(true)} disabled={saving}><Icon name="check-lg" />{f.status === 'published' ? 'Update test' : 'Publish test'}</button>}
       </PageHeader>
@@ -174,6 +175,20 @@ function Builder({ initial, isNew, testId }) {
         </div>
       </fieldset>
       {toast && <Toast kind={toast.kind} onClose={() => setToast(null)}>{toast.msg}</Toast>}
+      {preview && (
+        <Modal title="What the candidate sees" onClose={() => setPreview(false)} footer={<button className="btn-primary" onClick={() => setPreview(false)}>Close</button>}>
+          <div className="flex flex-col gap-3 text-sm">
+            <div className="rounded-xl bg-brand-50 p-4"><b className="text-base">{f.name || 'Untitled test'}</b><p className="text-muted">{f.duration_min} minutes · {f.mix.easy + f.mix.medium + f.mix.hard} questions · pass mark above {f.pass_mark}%</p></div>
+            <ul className="flex flex-col gap-1.5">
+              <li><Icon name="laptop" className="text-brand-600" /> Laptop or desktop with camera and microphone{f.proctoring.media_required ? ' (required)' : ''}</li>
+              {f.proctoring.face_match_required && <li><Icon name="person-bounding-box" className="text-brand-600" /> Face check against an ID photo before the test starts</li>}
+              <li><Icon name="shield-check" className="text-brand-600" /> Leaving the tab, other voices or another face count as violations · after the 3rd the test {f.proctoring.after_third === 'terminate' ? 'ends' : 'freezes for a recruiter review'}</li>
+              <li><Icon name="clock-history" className="text-brand-600" /> Recordings are kept 90 days, then deleted</li>
+            </ul>
+            <p className="text-xs text-muted">Candidates open the test from their portal after signing in with their passkey. The questions are drawn from the bank for the topics and levels above.</p>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

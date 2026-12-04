@@ -24,7 +24,8 @@ export default function TakeTest() {
 }
 
 function Live({ token, nav }) {
-  const { attempt } = testSession;
+  // Kept for this page's lifetime: submit clears the shared session before the route changes
+  const [attempt] = useState(() => testSession.attempt);
   const qs = attempt.questions;
   const store = `m4-answers-${attempt.attempt_id}`;
   const dirtyKey = `m4-dirty-${attempt.attempt_id}`;

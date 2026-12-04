@@ -8,6 +8,10 @@
 //   · score worked out on submit; pass = above the pass mark AND integrity review cleared
 // Everything lives in memory: reloading the page resets the demo.
 import { TOPICS } from '../modules/m4/constants';
+import { buildM5Routes, createRound1Invite } from './m5Mock';
+import { buildCoreRoutes } from './coreMock';
+import { candByName, events, hooks, jobs as allJobs, log } from './store';
+import { currentUser } from '../shared/auth';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const VIOLATION_POINTS = {
@@ -69,12 +73,9 @@ add('Statements: No cats are dogs. All dogs are pets. Which follows?', 'Logical 
   addCalc(`If ${x}x + ${y} = ${x * 5 + y}, what is x?`, 'Numerical', 'medium', 5, [4, 6, 7]));
 
 // ---------- Jobs, tests, attempts ----------
-const jobs = [
-  { id: 1, title: 'Senior React Developer', client: 'Zenith Tech' },
-  { id: 2, title: 'Full Stack Developer', client: 'Zenith Tech' },
-  { id: 3, title: 'Python Developer', client: 'Orbit Labs' },
-];
-const jobTitle = (id) => jobs.find((j) => j.id === Number(id))?.title || 'Unknown job';
+// Jobs come from M2 (shared store); tests can be linked only to open jobs of this company
+const jobs = () => allJobs.filter((j) => j.company_id === 1 && ['open', 'pending', 'draft'].includes(j.status)).map((j) => ({ id: j.id, title: j.title, client: j.client || 'Internal' }));
+const jobTitle = (id) => allJobs.find((j) => j.id === Number(id))?.title || 'Unknown job';
 const allPoints = () => ({ ...VIOLATION_POINTS });
 
 const tests = {
@@ -85,13 +86,13 @@ const tests = {
     points: allPoints(), status: 'published', saved_at: new Date(Date.now() - 120000).toISOString(),
   },
   8: {
-    id: 8, name: 'Full stack aptitude', job_id: 2, duration_min: 45, pass_mark: 50,
+    id: 8, name: 'Full stack aptitude', job_id: 7, duration_min: 45, pass_mark: 50,
     mix: { easy: 12, medium: 12, hard: 6 }, topics: [...TOPICS],
     proctoring: { media_required: true, face_match_required: true, after_third: 'freeze' },
     points: allPoints(), status: 'published', saved_at: '2026-11-30T10:00:00+05:30',
   },
   9: {
-    id: 9, name: 'Python aptitude · draft', job_id: 3, duration_min: 30, pass_mark: 50,
+    id: 9, name: 'Python aptitude · draft', job_id: 8, duration_min: 30, pass_mark: 50,
     mix: { easy: 8, medium: 6, hard: 2 }, topics: ['Numerical', 'Technical basics'],
     proctoring: { media_required: true, face_match_required: true, after_third: 'freeze' },
     points: allPoints(), status: 'draft', saved_at: '2026-12-01T16:20:00+05:30',
@@ -101,9 +102,16 @@ let testSeq = 9;
 
 // Invite tokens (sent by the backend when a candidate is shortlisted): token → test + candidate
 const invites = {
-  'demo-token': { test_id: 7, candidate: { name: 'Priya Sharma', initials: 'PS' }, valid_until: '2026-12-31T23:59:00+05:30' },
-  'demo-2': { test_id: 7, candidate: { name: 'Ravi Nair', initials: 'RN' }, valid_until: '2026-12-31T23:59:00+05:30' },
-  'demo-terminate': { test_id: 7, candidate: { name: 'Anil Kumar', initials: 'AK' }, valid_until: '2026-12-31T23:59:00+05:30', after_third: 'terminate' },
+  'demo-token': { test_id: 7, candidate: { name: 'Aisha Khan', initials: 'AK' }, valid_until: new Date(Date.now() + 6 * 86400000).toISOString() },
+  'demo-2': { test_id: 7, candidate: { name: 'Ravi Nair', initials: 'RN' }, valid_until: new Date(Date.now() + 6 * 86400000).toISOString() },
+  'demo-terminate': { test_id: 7, candidate: { name: 'Anil Kumar', initials: 'AK' }, valid_until: new Date(Date.now() + 6 * 86400000).toISOString(), after_third: 'terminate' },
+};
+
+// The test opens only for the signed-in candidate it was sent to (section 3A)
+const mine = (inv) => {
+  const u = currentUser();
+  if (u.kind !== 'candidate') throw httpError(401, 'Sign in to your candidate portal to open the test.');
+  if (inv.candidate_id ? inv.candidate_id !== u.id : inv.candidate.name !== u.name) throw httpError(403, 'This test link belongs to another candidate. Sign in with your own account.');
 };
 
 const attempts = {};
@@ -206,7 +214,7 @@ const routes = [
   ['delete', /^\/m4\/questions\/(\d+)\/$/, (m) => { const i = questions.findIndex((x) => x.id === +m[1]); if (i < 0) throw httpError(404, 'Question not found.'); questions.splice(i, 1); return { ok: true }; }],
 
   // ---- tests ----
-  ['get', /^\/m4\/jobs\/$/, () => jobs],
+  ['get', /^\/m4\/jobs\/$/, () => jobs()],
   ['get', /^\/m4\/tests\/$/, () => Object.values(tests).sort((a, b) => b.id - a.id).map((t) => ({
     id: t.id, name: t.name, job: jobTitle(t.job_id), questions: t.mix.easy + t.mix.medium + t.mix.hard,
     duration_min: t.duration_min, pass_mark: t.pass_mark, status: t.status, saved_at: t.saved_at,
@@ -227,6 +235,7 @@ const routes = [
     if (m[1] === 'expired') throw httpError(410, 'This test link has expired. Ask your recruiter for a new one.');
     const inv = invites[m[1]];
     if (!inv) throw httpError(404, 'This test link is not valid. Open the test from your candidate portal.');
+    mine(inv);
     const prev = inv.attempt_id && attempts[inv.attempt_id];
     if (prev && prev.status !== 'in_progress') throw httpError(409, 'You have already taken this test. Check your portal for the result.');
     const t = tests[inv.test_id];
@@ -237,6 +246,7 @@ const routes = [
   ['post', /^\/m4\/attempts\/invite\/([\w-]+)\/start\/$/, (m, cfg) => {
     const inv = invites[m[1]];
     if (!inv) throw httpError(404, 'This test link is not valid.');
+    mine(inv);
     if (!body(cfg).consent) throw httpError(400, 'Consent is required to start the test.');
     const t = tests[inv.test_id];
     const after = inv.after_third || t.proctoring.after_third;
@@ -252,7 +262,7 @@ const routes = [
       .map(({ correct: _correct, used_in: _usedIn, ...q }) => q); // never send answers to the browser
     attemptSeq += 1;
     attempts[attemptSeq] = {
-      id: attemptSeq, candidate: inv.candidate, job: jobTitle(t.job_id), test_id: t.id, test_name: t.name, pass_mark: t.pass_mark,
+      id: attemptSeq, candidate: inv.candidate, candidate_id: inv.candidate_id, job: jobTitle(t.job_id), test_id: t.id, test_name: t.name, pass_mark: t.pass_mark,
       points: t.points, after_third: after, answers: {}, violations: [], integrity: 100, paper, status: 'in_progress',
       started: Date.now(), started_at: new Date().toISOString(), duration_sec: t.duration_min * 60, time_taken_sec: 0,
       score_pct: 0, correct: 0, wrong: 0, skipped: 0, total: paper.length, per_question: [], review: null,
@@ -272,7 +282,7 @@ const routes = [
     a.violations.push({ id: violationSeq, type: b.type, at_sec: b.at_sec, detail: b.detail, points, action, clip_url: null });
     if (action === 'freeze') a.status = 'frozen';
     if (action === 'terminate') a.status = 'terminated';
-    if (n >= 3) { a.time_taken_sec = b.at_sec; score(a); }
+    if (n >= 3) { a.time_taken_sec = b.at_sec; score(a); events.aptitude(a); }
     return { violation_id: violationSeq, count: n, action, points, integrity: a.integrity };
   }],
   ['post', /^\/m4\/attempts\/(\d+)\/violations\/(\d+)\/clip\/$/, (m, cfg) => {
@@ -291,6 +301,9 @@ const routes = [
       a.time_taken_sec = Math.min(a.duration_sec, Math.round((Date.now() - a.started) / 1000));
     }
     score(a);
+    // Above the pass mark with no flags → Round 1 invite (flagged tests wait for the integrity review)
+    if (a.status === 'submitted' && !a.violations.length && a.score_pct > a.pass_mark) createRound1Invite(a);
+    events.aptitude(a); // candidate status: Aptitude passed / Integrity review / Rejected
     return { answered: Object.values(a.answers).filter((x) => x.option != null).length, total: a.paper.length,
       time_taken_sec: a.time_taken_sec, warnings: a.violations.length, status: a.status, submitted_at: new Date().toISOString() };
   }],
@@ -305,22 +318,44 @@ const routes = [
   }],
   // Signed, short-lived clip address; the backend saves who watched it and when (rule 6.5 audit)
   ['get', /^\/m4\/attempts\/(\d+)\/violations\/(\d+)\/clip\/$/, (m) => {
-    const v = attemptOr404(m[1]).violations.find((x) => x.id === +m[2]);
+    const a = attemptOr404(m[1]);
+    const v = a.violations.find((x) => x.id === +m[2]);
     if (!v) throw httpError(404, 'Clip not found.');
+    log(currentUser().name, 'recordings.read', `Proctoring clip · ${a.candidate.name}`);
     return { url: v.clip_url, screenshot_url: v.screenshot_url || null };
   }],
   ['get', /^\/m4\/reviews\/$/, () => Object.values(attempts).filter((a) => a.violations.length && !a.review && a.status !== 'in_progress').map(row)],
   ['post', /^\/m4\/attempts\/(\d+)\/review\/$/, (m, cfg) => {
     const a = attemptOr404(m[1]);
     const b = body(cfg);
+    if (!['hr_manager', 'recruiter'].includes(currentUser().role)) throw httpError(403, 'Only HR and recruiters can review flagged tests.');
     if (a.review) throw httpError(409, 'This test has already been reviewed.');
     if (!['valid', 'malpractice'].includes(b.decision)) throw httpError(400, 'Choose Valid or Malpractice.');
     if (!b.reason || b.reason.trim().length < 10) throw httpError(400, 'Write a reason of at least 10 characters.');
     if (b.decision === 'malpractice' && a.violations.every((v) => v.type === 'looking_away')) throw httpError(400, 'Eye movement alone can’t be marked as malpractice.');
-    a.review = { ...b, by: 'Nisha Kapoor', at: new Date().toISOString() };
+    a.review = { ...b, by: currentUser().name, at: new Date().toISOString() };
+    log(currentUser().name, 'proctoring.review', `${a.candidate.name} · ${b.decision === 'valid' ? 'Valid' : 'Malpractice'}`, { reason: b.reason.trim() });
+    if (b.decision === 'valid' && a.score_pct > a.pass_mark && a.status !== 'in_progress') createRound1Invite(a);
+    events.aptitude(a);
     return a.review;
   }],
 ];
+
+routes.push(...buildM5Routes({ httpError, body }));
+routes.push(...buildCoreRoutes({ httpError, body }));
+
+// M3 → M4: a shortlisted candidate gets the aptitude test link of their job, valid 7 days (workflow step 6)
+hooks.createTestInvite = (c) => {
+  const t = Object.values(tests).find((x) => x.job_id === c.job_id && x.status === 'published');
+  if (!t) return null;
+  const token = `apt-${c.id}`;
+  invites[token] = { test_id: t.id, candidate: { name: c.name, initials: c.initials }, candidate_id: c.id, valid_until: new Date(Date.now() + 7 * 86400000).toISOString() };
+  return token;
+};
+// Seeded invites and attempts belong to seeded candidates
+Object.values(invites).forEach((inv) => { inv.candidate_id = candByName(inv.candidate.name)?.id; });
+Object.values(attempts).forEach((a) => { a.candidate_id = candByName(a.candidate.name)?.id; });
+invites['t-nikhil'] = { test_id: 8, candidate: { name: 'Nikhil Joshi', initials: 'NJ' }, candidate_id: candByName('Nikhil Joshi')?.id, valid_until: new Date(Date.now() + 5 * 86400000).toISOString() };
 
 function httpError(status, detail) {
   const e = new Error(detail); e.response = { status, data: { detail } }; return e;

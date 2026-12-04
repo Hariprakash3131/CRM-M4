@@ -26,7 +26,7 @@ export function PageHeader({ title, sub, children }) {
 
 export function Card({ title, right, className = '', children }) {
   return (
-    <section className={`card rise ${className}`}>
+    <section className={`card rise min-w-0 ${className}`}>
       {(title || right) && (
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
           {title && <h2 className="h2">{title}</h2>}

@@ -1,4 +1,5 @@
 // Shared "device checks" list: camera, microphone, screen share, each must be green.
+// `items` picks the rows: the aptitude test needs all three, the AI interview only camera and microphone.
 import { Icon, Badge } from './ui';
 
 const ROW = {
@@ -7,13 +8,13 @@ const ROW = {
   screen: { icon: 'display', title: 'Screen share', ok: 'Entire screen shared · full-screen mode on' },
 };
 
-export default function MediaPermission({ media }) {
+export default function MediaPermission({ media, items = ['camera', 'mic', 'screen'] }) {
   const { status, message, level, askCameraMic, askScreen } = media;
   const badge = (s) => (s === 'ready' ? <Badge kind="ok">Ready</Badge> : s === 'asking' ? <Badge kind="mut">Waiting…</Badge>
     : s === 'blocked' || s === 'wrong' ? <Badge kind="err">Not allowed</Badge> : <Badge kind="warn">Needed</Badge>);
   return (
     <div className="flex flex-col gap-2.5">
-      {['camera', 'mic', 'screen'].map((k) => {
+      {items.map((k) => {
         const s = status[k];
         const ask = k === 'screen' ? askScreen : askCameraMic;
         return (
