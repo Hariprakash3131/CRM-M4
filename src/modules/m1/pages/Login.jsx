@@ -8,7 +8,7 @@ import { signIn } from '../../../shared/auth';
 import { Icon } from '../../../shared/components/ui';
 import PasskeySheet from '../../../shared/components/PasskeySheet';
 import { demoPasskeys } from '../../../shared/passkey';
-import { landingFor } from '../landing';
+import { afterSignIn } from '../landing';
 
 const KINDS = [['staff', 'Staff'], ['candidate', 'Candidate'], ['client', 'Client']];
 const SUB = { staff: 'Sign in to your staff workspace', candidate: 'Track your applications, tests and offers', client: 'Review the candidates shared with you' };
@@ -37,7 +37,7 @@ function SignIn({ fixedKind }) {
   const next = params.get('next') || loc.state?.from;
 
   const emailBad = touched && email && !/^\S+@\S+\.\S+$/.test(email);
-  const done = (r) => { signIn(r); nav(next && !next.startsWith('/login') ? next : landingFor(r.user), { replace: true }); };
+  const done = (r) => { signIn(r); nav(afterSignIn(r.user, next), { replace: true }); };
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(errorText(e)); } finally { setBusy(false); } };
 
   const submitPassword = (e) => { e.preventDefault(); setTouched(true); run(async () => {
