@@ -79,6 +79,11 @@ export default function CandidateProfile() {
               <HireConfidence hc={c.hire_confidence} />
             </div>
           </div>
+          {c.client_comments?.length > 0 && (
+            <Card title={`Comments from ${c.job.client}`}>
+              <ul className="flex flex-col gap-2.5">{c.client_comments.map((m, i) => <li key={i} className="rounded-xl bg-page px-3.5 py-2.5 text-sm"><div className="text-xs text-muted"><b>{m.by}</b> · {dateTime(m.at)}</div>{m.text}</li>)}</ul>
+            </Card>
+          )}
           <Card title="Status history">
             <ul className="flex flex-col gap-2 text-sm">{[...c.history].reverse().map((h) => (
               <li key={`${h.at}${h.to}`} className="flex flex-wrap gap-x-3 border-b border-line pb-2 last:border-0"><span className="w-32 flex-none text-muted">{dateTime(h.at)}</span><b>{h.to.replace(/_/g, ' ')}</b><span className="text-muted">by {h.by}</span>{h.reason && <span className="w-full text-xs text-muted sm:w-auto">· {h.reason}</span>}</li>

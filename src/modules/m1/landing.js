@@ -12,7 +12,7 @@ export function landingFor(user) {
 // A "next" page from the sign-in link is used only when it belongs to the kind of account that signed in.
 // (A guest sent from /dashboard who then picks the Client or Candidate tab goes to their own home,
 // not back to a staff page that would bounce them to the login again.)
-const CANDIDATE_AREA = /^\/(portal|test|interview|careers)(\/|$)/;
+const CANDIDATE_AREA = /^\/(portal|test|interview|round2|careers)(\/|$)/;
 const CLIENT_AREA = /^\/client(\/|$)/;
 const NEVER = /^\/(login|setup|session-ended|portal\/login)(\/|$|\?)/;
 export function afterSignIn(user, next) {

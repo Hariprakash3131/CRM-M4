@@ -1,4 +1,4 @@
-// M2 routes: jobs (staff), the public career page and apply, and the candidate portal home.
+// M2 routes: jobs (staff), the public career page and apply. The candidate portal is in modules/portal.
 import { lazy, Suspense } from 'react';
 import { Route } from 'react-router-dom';
 import Allow from '../../shared/components/Allow';
@@ -12,7 +12,6 @@ const JobApprove = lazy(() => import('./pages/JobApprove'));
 const Careers = lazy(() => import('./pages/Careers'));
 const CareerJob = lazy(() => import('./pages/CareerJob'));
 const Apply = lazy(() => import('./pages/Apply'));
-const Portal = lazy(() => import('./pages/Portal'));
 
 const page = (el) => <Suspense fallback={<StateView kind="loading" />}><ByPath>{el}</ByPath></Suspense>;
 
@@ -31,5 +30,4 @@ export const m2Routes = {
     <Route key="cj" path="/careers/jobs/:id" element={page(<CareerJob />)} />,
     <Route key="ap" path="/careers/jobs/:id/apply" element={page(<Apply />)} />,
   ],
-  candidate: [<Route key="p" path="/portal" element={page(<Portal />)} />],
 };

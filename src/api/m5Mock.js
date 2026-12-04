@@ -188,7 +188,7 @@ seed();
 const hrReady = () => candidates.filter((c) => {
   const j = allJobs.find((x) => x.id === c.job_id);
   return c.company_id === 1 && (c.status === 'client_approved' || (c.status === 'round2_passed' && !j?.client));
-}).map((c) => ({ id: `hr-${c.id}`, candidate_id: c.id, candidate: { name: c.name, initials: c.initials }, job: allJobs.find((x) => x.id === c.job_id)?.title, stage: c.status === 'client_approved' ? 'Client approved' : 'Round 2 passed' }));
+}).map((c) => ({ id: `hr-${c.id}`, candidate_id: c.id, candidate: { id: c.id, name: c.name, initials: c.initials }, job: allJobs.find((x) => x.id === c.job_id)?.title, stage: c.status === 'client_approved' ? 'Client approved' : 'Round 2 passed' }));
 
 // ---------- helpers ----------
 const scope = () => { const u = currentUser(); return u.role === 'interviewer' ? u.person_id : null; };
@@ -232,6 +232,26 @@ function inviteView(inv) {
     duration_min: 30, questions: `${MIN_Q}–${MAX_Q}`, retention_days: 90 };
 }
 
+// One person can have several applications: use the application id when we have it, else the name (seeded data)
+const refOf = (cand) => cand.id || cand.name;
+
+// ---------- candidate portal: own invitation and HR interview ----------
+export const round1InviteOf = (token) => (invites[token] ? inviteView(invites[token]) : null);
+const hrOf = (c) => interviews.filter((i) => i.kind === 'hr' && i.status !== 'cancelled' && (i.candidate.id ? i.candidate.id === c.id : i.candidate.name === c.name)).at(-1);
+export const hrInterviewOf = (c) => { const i = hrOf(c); return i ? row(i) : null; };
+export const hrOpenSlots = () => openSlots('hr').map(({ start, ymd }) => ({ start, ymd }));
+export function moveHrInterview(c, start) {
+  const old = hrOf(c); const slot = openSlots('hr').find((s) => s.start === start);
+  if (!old || !slot) return null;
+  old.status = 'cancelled';
+  return row(addInterview({ kind: 'hr', candidate: old.candidate, job: old.job, meeting: old.meeting, start, interviewer_id: slot.interviewer_ids[0], status: 'confirmed', reschedules: old.reschedules + 1 }));
+}
+// Demo: an HR interview that is always a few days ahead
+{
+  const c = candidates.find((x) => x.name === 'Nandini Das'); const s = openSlots('hr')[4];
+  if (c && s) addInterview({ kind: 'hr', candidate: { id: c.id, name: c.name, initials: c.initials }, job: 'Python Developer', start: s.start, interviewer_id: s.interviewer_ids[0], meeting: 'teams', status: 'confirmed' });
+}
+
 // ---------- live sessions ----------
 let sessionSeq = 500;
 const sessions = {};
@@ -260,7 +280,7 @@ function finish(s) {
   const sc = buildScorecard({ candidate: inv.candidate, job: inv.job, interviewer_id: i.interviewer_id, started_at: new Date(s.started).toISOString(),
     duration_sec: Math.min(s.duration_sec, Math.round((Date.now() - s.started) / 1000)), answers: s.answers, recording_url: blob ? URL.createObjectURL(blob) : null });
   i.status = 'completed'; i.scorecard_id = sc.id; inv.status = 'completed';
-  events.round1Result(inv.candidate.name, sc);
+  events.round1Result(refOf(inv.candidate), sc);
   s.done = { status: 'completed', answered: s.answers.filter((a) => words(a.transcript)).length, asked: s.answers.length, duration_sec: sc.duration_sec };
   return s.done;
 }
@@ -268,8 +288,8 @@ function finish(s) {
 // Called by the M4 mock when a candidate passes the aptitude test (above the pass mark, integrity cleared)
 export function createRound1Invite(attempt) {
   const token = `r1-${attempt.id}`;
-  if (!invites[token]) addInvite(token, { candidate: attempt.candidate, job: attempt.job, invited_at: new Date().toISOString(), reminders: ['Invite sent by email and WhatsApp'] });
-  events.round1Invite(attempt.candidate.name, token);
+  if (!invites[token]) addInvite(token, { candidate: { ...attempt.candidate, id: attempt.candidate_id }, job: attempt.job, invited_at: new Date().toISOString(), reminders: ['Invite sent by email and WhatsApp'] });
+  events.round1Invite(refOf({ ...attempt.candidate, id: attempt.candidate_id }), token);
   return token;
 }
 
@@ -321,7 +341,7 @@ export function buildM5Routes({ httpError, body }) {
         if (inv.status === 'missed') inv.extra_slot_used = true;
         Object.assign(inv, { status: 'booked', interview_id: i.id });
         inv.reminders.push('Booking sent by email and WhatsApp · reminders 1 day and 1 hour before');
-        events.round1Booked(inv.candidate.name);
+        events.round1Booked(refOf(inv.candidate));
         return row(i);
       }
       const h = hrReady().find((x) => x.id === b.candidate_id);
@@ -384,7 +404,7 @@ export function buildM5Routes({ httpError, body }) {
       if (!b.reason || b.reason.trim().length < 10) throw httpError(400, 'Write a reason of at least 10 characters.');
       sc.override = { result: b.result, reason: b.reason.trim(), by: currentUser().name, at: new Date().toISOString() };
       log(currentUser().name, 'interviews.override', `${sc.candidate.name} · Round 1 ${sc.result} → ${b.result}`, { reason: b.reason.trim() });
-      events.round1Result(sc.candidate.name, { ...sc, result: b.result });
+      events.round1Result(refOf(sc.candidate), { ...sc, result: b.result });
       return sc.override;
     }],
     ['post', /^\/m5\/scorecards\/(\d+)\/feedback\/$/, (m, cfg) => {
@@ -417,7 +437,7 @@ export function buildM5Routes({ httpError, body }) {
       if (inv.status === 'missed') inv.extra_slot_used = true;
       const i = addInterview({ kind: 'round1', candidate: inv.candidate, job: inv.job, start: b.start, interviewer_id: slot.interviewer_ids[0], token: inv.token, reschedules });
       Object.assign(inv, { status: 'booked', interview_id: i.id });
-      events.round1Booked(inv.candidate.name);
+      events.round1Booked(refOf(inv.candidate));
       return inviteView(inv);
     }],
     ['post', /^\/m5\/invites\/([\w-]+)\/face-match\/$/, (m) => { myInvite(m[1]); return { match: true, score: 95 }; }],

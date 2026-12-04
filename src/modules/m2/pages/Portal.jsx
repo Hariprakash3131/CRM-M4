@@ -1,14 +1,11 @@
-// Candidate portal home: every application with its steps, the next action (test / interview link) and a
-// plain message. Privacy (DPDP Act 2023): download my data, ask to delete it.
-import { useState } from 'react';
+// Candidate portal home: every application with its steps and next action, and the latest updates.
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { portal } from '../../../api/coreApi';
-import { errorText } from '../../../api/client';
 import useLoad from '../../../shared/hooks/useLoad';
 import Load from '../../../shared/components/Load';
 import StateView from '../../../shared/components/StateView';
-import { Badge, Card, Icon, Modal, Toast } from '../../../shared/components/ui';
-import { day } from '../../../shared/utils/when';
+import { Badge, Card, Icon } from '../../../shared/components/ui';
+import { ago, day } from '../../../shared/utils/when';
 
 const KIND = { not_qualified: 'mut', rejected: 'err', no_show: 'err', withdrawn: 'mut', selected: 'ok', joined: 'ok', offer_accepted: 'ok', client_approved: 'ok', round2_passed: 'ok' };
 
@@ -16,16 +13,6 @@ export default function Portal() {
   const loc = useLocation();
   const nav = useNavigate();
   const q = useLoad(() => portal.me());
-  const [toast, setToast] = useState(null);
-  const [del, setDel] = useState(false);
-  const download = async () => {
-    try {
-      const d = await portal.exportData();
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
-      a.download = 'my-zenith-tech-data.json'; a.click(); URL.revokeObjectURL(a.href);
-      setToast({ kind: 'ok', text: 'Your data was downloaded' });
-    } catch (e) { setToast({ kind: 'err', text: errorText(e) }); }
-  };
   return (
     <Load q={q}>{(me) => (
       <>
@@ -49,26 +36,33 @@ export default function Portal() {
             </ol>
             <div className="mt-4 flex flex-col gap-3 rounded-xl bg-slate-50 p-4 sm:flex-row sm:items-center">
               <p className="flex-1 text-sm">{a.message}</p>
+              {a.next?.to !== '/portal/interviews' && <Link to="/portal/interviews" className="btn-ghost">Tests & interviews</Link>}
               {a.next && <Link to={a.next.to} className="btn-primary">{a.next.label}<Icon name="arrow-right" /></Link>}
             </div>
           </Card>
         ))}
-        <Card title="Your account and privacy">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <dl className="text-sm"><dt className="text-xs text-muted">Email</dt><dd className="font-bold">{me.email}</dd><dt className="mt-2 text-xs text-muted">Mobile</dt><dd className="font-bold">{me.phone}</dd>
-              <dt className="mt-2 text-xs text-muted">Sign-in</dt><dd className="font-bold">{me.passkey ? <><Icon name="fingerprint" className="text-green-700" /> Password + passkey</> : 'Password'}</dd></dl>
-            <div className="flex flex-col gap-2 sm:items-end">
-              <button className="btn-ghost" onClick={download}><Icon name="download" />Download my data</button>
-              <button className="btn-danger" onClick={() => setDel(true)}><Icon name="trash" />Ask to delete my data</button>
-              <p className="text-xs text-muted sm:text-right">Recordings are deleted automatically after 90 days.</p>
-            </div>
-          </div>
-        </Card>
-        {del && <Modal title="Delete my data?" onClose={() => setDel(false)} footer={<><button className="btn-ghost" onClick={() => setDel(false)}>Keep my data</button><button className="btn-danger" onClick={async () => { try { const r = await portal.requestDelete(); setDel(false); setToast({ kind: 'ok', text: `Request received. Your data is deleted within ${r.within_days} days.` }); } catch (e) { setToast({ kind: 'err', text: errorText(e) }); } }}>Yes, delete my data</button></>}>
-          <p className="text-sm">We delete your CV, test and interview recordings and your profile, and stop every open application. Records the law requires us to keep (like an accepted offer) stay until their legal period ends.</p>
-        </Modal>}
-        {toast && <Toast kind={toast.kind} onClose={() => setToast(null)}>{toast.text}</Toast>}
+        {!!me.applications.length && <Updates />}
       </>
     )}</Load>
+  );
+}
+
+function Updates() {
+  const q = useLoad(() => portal.updates(), [], () => false);
+  return (
+    <Card title="Latest updates">
+      <Load q={q} rows={3}>{(list) => (
+        <ul className="divide-y divide-line">
+          {list.map((u) => (
+            <li key={u.id}>
+              <Link to={u.to} className="flex items-center gap-3 py-3 hover:text-brand-700">
+                <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-brand-50 text-brand-600"><Icon name={u.icon} /></span>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{u.title}</span><span className="block text-xs text-muted">{u.job} · {ago(u.at)}</span></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}</Load>
+    </Card>
   );
 }

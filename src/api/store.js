@@ -52,6 +52,18 @@ export const clientUsers = [
   { id: 502, company_id: COMPANY_ID, name: 'Rahul Bhat', initials: 'RB', email: 'rahul.bhat@orbitlabs.example', client: 'Orbit Labs', status: 'setup_sent', setup: { code: 'C9L2-7QWE', until: new Date(now() + 23 * 3600000).toISOString() } },
 ];
 
+// Job requests raised by clients in the client portal; a recruiter turns each one into a job (client portal flow)
+export const jobRequests = [
+  { id: 1, company_id: COMPANY_ID, client: 'Nova Bank', by: 'Meena Iyer', at: ago(22), title: 'AI/ML Engineer', location: 'Remote · India', openings: 1, exp_min: 3, exp_max: 7, salary_min: LPA(20), salary_max: LPA(32),
+    skills: ['Python', 'PyTorch', 'MLOps'], notes: 'Fraud-detection models for card payments.', status: 'converted', job_id: null },
+  { id: 2, company_id: COMPANY_ID, client: 'Nova Bank', by: 'Meena Iyer', at: ago(4), title: 'Mobile Developer (Flutter)', location: 'Chennai', openings: 2, exp_min: 3, exp_max: 6, salary_min: LPA(14), salary_max: LPA(22),
+    skills: ['Flutter', 'Dart', 'Firebase'], notes: 'Customer app for Android and iOS.', status: 'converted', job_id: null },
+  { id: 3, company_id: COMPANY_ID, client: 'Nova Bank', by: 'Meena Iyer', at: ago(1), title: 'Cloud Security Engineer', location: 'Chennai', openings: 1, exp_min: 4, exp_max: 8, salary_min: LPA(22), salary_max: LPA(34),
+    skills: ['AWS', 'IAM', 'SIEM', 'Terraform'], notes: 'Start within 45 days. Banking or fintech experience preferred.', status: 'new', job_id: null },
+  { id: 4, company_id: COMPANY_ID, client: 'Orbit Labs', by: 'Rahul Bhat', at: ago(0, 6), title: 'Android Developer', location: 'Bengaluru', openings: 1, exp_min: 2, exp_max: 5, salary_min: LPA(10), salary_max: LPA(16),
+    skills: ['Kotlin', 'Jetpack Compose'], notes: 'Driver app for the logistics platform.', status: 'new', job_id: null },
+];
+
 // Role → permission matrix (role_permissions table). Admin edits it on the Roles screen.
 export const rolePermissions = JSON.parse(JSON.stringify(ROLE_DEFAULTS));
 
@@ -74,7 +86,7 @@ export const jobs = [
     skills: ['Python', 'Django', 'Django REST Framework', 'PostgreSQL', 'Docker', 'REST APIs'], status: 'open', created_at: ago(12), posted_at: ago(9),
     description: 'Design and build the REST APIs behind our hiring products. Own database design in PostgreSQL, write tests and review pull requests.', rounds: ROUNDS({ client_hr: { on: false } }),
     approval: { by: 'Nisha Kapoor', at: ago(9) } }),
-  job({ title: 'AI/ML Engineer', client: 'Nova Bank', category: 'Data & AI', location: 'Remote · India', work_mode: 'Remote', exp_min: 3, exp_max: 6, salary_min: LPA(20), salary_max: LPA(32), openings: 2,
+  job({ request_id: 1, title: 'AI/ML Engineer', client: 'Nova Bank', category: 'Data & AI', location: 'Remote · India', work_mode: 'Remote', exp_min: 3, exp_max: 6, salary_min: LPA(20), salary_max: LPA(32), openings: 2,
     skills: ['Python', 'PyTorch', 'LLMs', 'MLOps', 'SQL'], status: 'pending', created_at: ago(4), channels: ['career', 'linkedin', 'naukri'],
     description: 'Build and ship machine-learning features for credit risk and customer support. Fine-tune and evaluate language models and run them in production with MLOps practices.',
     approval: { client_approved_at: ago(4), submitted_at: ago(4) } }),
@@ -107,8 +119,14 @@ export const jobs = [
     description: 'Own the roadmap for the candidate portal.' }),
   job({ title: 'Business Analyst', client: 'Brightline Retail', category: 'Business', location: 'Mumbai', exp_min: 2, exp_max: 5, salary_min: LPA(9), salary_max: LPA(14), openings: 1,
     skills: ['Requirements', 'SQL', 'Process mapping'], status: 'closed', close_reason: 'cancelled', created_at: ago(40), posted_at: ago(35), approval: { by: 'Nisha Kapoor', at: ago(35) } }),
+  // Raised by Nova Bank in the client portal, turned into a job by Kiran Rao: waits for the client's own approval
+  job({ title: 'Mobile Developer (Flutter)', client: 'Nova Bank', category: 'Engineering', location: 'Chennai', work_mode: 'Hybrid', exp_min: 3, exp_max: 6, salary_min: LPA(14), salary_max: LPA(22), openings: 2,
+    skills: ['Flutter', 'Dart', 'REST APIs', 'Firebase'], status: 'pending', created_at: ago(2), approval: { submitted_at: ago(1) }, request_id: 2,
+    description: 'Build the Nova Bank customer app for Android and iOS with a small product team in Chennai.' }),
 ];
 jobs.push({ ...job({ title: 'Contoso internal role', skills: ['Excel'], status: 'open', description: 'Hidden', exp_min: 1, exp_max: 3, salary_min: 1, salary_max: 2, location: 'Delhi' }), company_id: 2 });
+// Link each converted request to the job made from it
+jobRequests.forEach((r) => { const j = jobs.find((x) => x.request_id === r.id); if (j) r.job_id = j.id; });
 export const jobById = (id) => jobs.find((j) => j.id === Number(id) && j.company_id === COMPANY_ID);
 
 // ---------- candidates (M3) ----------
@@ -172,9 +190,10 @@ export const candidates = [
     stage: { aptitude: { score: 81, integrity: 95, at: ago(13), minutes: 38, note: '1 warning reviewed: valid' }, round1: { score: 96, pass: true, at: ago(10), questions: 10 }, round2: { score: 86, pass: true, at: ago(7), cases: '14/16', plagiarism: 'clear' }, client: { state: 'pending', at: ago(1) } },
     links: { scorecard_id: 13 }, assigned: ['km'] }),
   cand({ name: 'Arjun Mehta', job_id: 1, email: 'arjun.m@mail.com', phone: '+91 98200 45678', location: 'Mumbai', experience: 5, notice_days: 0, expected_ctc: LPA(26), source: 'Naukri', applied_at: ago(18),
-    skills: ['React', 'TypeScript', 'Redux', 'REST APIs', 'GraphQL', 'Node.js'], projects: 3, status: 'hr_interview', updated_at: ago(0, 5),
+    skills: ['React', 'TypeScript', 'Redux', 'REST APIs', 'GraphQL', 'Node.js'], projects: 3, status: 'offer_accepted', updated_at: ago(0, 2),
     evidence: ['“Built a GraphQL gateway in front of 6 REST services for a payments app.”'],
-    stage: { aptitude: { score: 81, integrity: 100, at: ago(14), minutes: 33 }, round1: { score: 90, pass: true, at: ago(11), questions: 10 }, round2: { score: 88, pass: true, at: ago(8), cases: '15/16', plagiarism: 'clear' }, client: { state: 'approved', at: ago(3) } },
+    stage: { aptitude: { score: 81, integrity: 100, at: ago(14), minutes: 33 }, round1: { score: 90, pass: true, at: ago(11), questions: 10 }, round2: { score: 88, pass: true, at: ago(8), cases: '15/16', plagiarism: 'clear' }, client: { state: 'approved', at: ago(3) }, hr: { decision: 'selected', at: ago(2) } },
+    offer: { ctc: LPA(26), joining: new Date(now() + 18 * DAY).toISOString(), sent_at: ago(1), accepted_at: ago(0, 2) },
     links: { attempt_id: 28, scorecard_id: 12 }, assigned: ['km', 'nk'] }),
   cand({ name: 'Kavya Raman', job_id: 6, email: 'kavya.r@mail.com', phone: '+91 99620 11223', experience: 3, notice_days: 45, expected_ctc: LPA(10), source: 'Career page', applied_at: ago(1, 3),
     skills: ['SQL', 'Excel', 'Tableau'], projects: 1, qualification_fit: 0.5, other_fit: 0.4, status: 'recruiter_review', updated_at: ago(1), evidence: ['“Built weekly sales dashboards in Tableau for 3 regional managers.”'] }),
@@ -193,8 +212,8 @@ export const candidates = [
   cand({ name: 'Divya Prakash', job_id: 8, email: 'divya.p@mail.com', phone: '+91 97890 22334', experience: 2, notice_days: 15, expected_ctc: LPA(8), source: 'Bulk upload', applied_at: ago(3),
     skills: ['Python', 'Pandas', 'Git'], projects: 0, qualification_fit: 0.4, other_fit: 0.3, status: 'not_qualified', updated_at: ago(3), evidence: ['“Automated monthly Excel reports with Python and Pandas (2023–2025).”'] }),
   cand({ name: 'Ravi Shankar', job_id: 9, email: 'ravi.s@mail.com', phone: '+91 99400 44556', location: 'Hyderabad', experience: 7, source: 'Naukri', applied_at: ago(21),
-    skills: ['Java', 'Spring Boot', 'Microservices', 'MySQL', 'Kafka'], projects: 3, status: 'selected', updated_at: ago(4),
-    stage: { aptitude: { score: 84, integrity: 100, at: ago(18), minutes: 35 }, round1: { score: 80, pass: true, at: ago(15), questions: 11 }, round2: { score: 82, pass: true, at: ago(12), cases: '13/15', plagiarism: 'clear' }, client: { state: 'approved', at: ago(9) }, hr: { decision: 'selected', at: ago(4) } } }),
+    skills: ['Java', 'Spring Boot', 'Microservices', 'MySQL', 'Kafka'], projects: 3, status: 'offer_sent', updated_at: ago(5), offer: { ctc: LPA(22), joining: new Date(now() + 30 * DAY).toISOString(), sent_at: ago(5) },
+    stage: { aptitude: { score: 84, integrity: 100, at: ago(18), minutes: 35 }, round1: { score: 80, pass: true, at: ago(15), questions: 11 }, round2: { score: 82, pass: true, at: ago(12), cases: '13/15', plagiarism: 'clear' }, client: { state: 'approved', at: ago(9) }, hr: { decision: 'selected', at: ago(6) } } }),
   cand({ name: 'Neha Bansal', job_id: 1, email: 'neha.b@mail.com', phone: '+91 98100 66778', location: 'Delhi', experience: 5.5, source: 'Career page', applied_at: ago(10),
     skills: ['React 18', 'Tailwind CSS', 'TypeScript', 'REST APIs'], projects: 3, status: 'round1_scheduled', updated_at: ago(2),
     stage: { aptitude: { score: 76, integrity: 100, at: ago(6), minutes: 39 } }, links: { r1_token: 'r1-neha' }, assigned: ['ar'] }),
@@ -271,8 +290,26 @@ export const candidates = [
     skills: ['React', 'TypeScript', 'REST APIs'], projects: 3, status: 'shortlisted', updated_at: ago(1) }),
   cand({ name: 'Pranav Shetty', job_id: 1, email: 'pranav.s@mail.com', phone: '+91 98450 77011', location: 'Mangaluru', experience: 3, source: 'Career page', applied_at: ago(1),
     skills: ['React', 'JavaScript', 'CSS'], projects: 2, status: 'recruiter_review', updated_at: ago(1) }),
+  // M6 (Round 2) demo: one invited, one waiting for a plagiarism review, one below the pass mark
+  cand({ name: 'Asha Thomas', job_id: 1, email: 'asha.t@mail.com', phone: '+91 98450 77012', location: 'Chennai', experience: 5.5, source: 'Career page', applied_at: ago(15),
+    skills: ['React 18', 'TypeScript', 'Redux', 'REST APIs', 'Jest'], projects: 3, status: 'round1_passed', updated_at: ago(0, 5),
+    stage: { aptitude: { score: 79, integrity: 100, at: ago(9), minutes: 37 }, round1: { score: 84, pass: true, at: ago(1), questions: 10 } }, links: { r2_token: 'r2-asha' }, assigned: ['km'] }),
+  cand({ name: 'Rohan Kapoor', job_id: 7, email: 'rohan.k@mail.com', phone: '+91 98450 77013', location: 'Pune', experience: 4.5, source: 'Naukri', applied_at: ago(16),
+    skills: ['React', 'Node.js', 'PostgreSQL', 'TypeScript'], projects: 2, status: 'round1_passed', updated_at: ago(0, 3),
+    stage: { aptitude: { score: 73, integrity: 100, at: ago(10), minutes: 40 }, round1: { score: 77, pass: true, at: ago(4), questions: 11 } }, links: { r2_id: 502 }, assigned: ['ar'] }),
+  cand({ name: 'Lakshmi Pillai', job_id: 8, email: 'lakshmi.p@mail.com', phone: '+91 98450 77014', experience: 4, source: 'LinkedIn', applied_at: ago(19),
+    skills: ['Python', 'Django', 'Pandas', 'REST APIs'], projects: 2, status: 'rejected', reject_reason: 'Round 2 score 46% – below the 60% pass mark.', updated_at: ago(2),
+    stage: { aptitude: { score: 68, integrity: 100, at: ago(12), minutes: 43 }, round1: { score: 66, pass: true, at: ago(7), questions: 9 }, round2: { score: 46, pass: false, at: ago(2), cases: '5/12', plagiarism: 'clear' } }, links: { r2_id: 503 } }),
+  // Candidate portal demo: an HR interview to join or move, and an offer that has expired
+  cand({ name: 'Nandini Das', job_id: 8, email: 'nandini.d@mail.com', phone: '+91 98450 77015', experience: 4, source: 'Career page', applied_at: ago(20),
+    skills: ['Python', 'Django', 'PostgreSQL', 'REST APIs'], projects: 3, status: 'hr_interview', updated_at: ago(1),
+    stage: { aptitude: { score: 77, integrity: 100, at: ago(15), minutes: 36 }, round1: { score: 79, pass: true, at: ago(10), questions: 10 }, round2: { score: 81, pass: true, at: ago(4), cases: '10/12', plagiarism: 'clear' } } }),
+  cand({ name: 'Ritu Saxena', job_id: 8, email: 'ritu.s@mail.com', phone: '+91 98450 77016', experience: 5, source: 'LinkedIn', applied_at: ago(40),
+    skills: ['Python', 'Django', 'REST APIs'], projects: 2, status: 'offer_sent', updated_at: ago(9), offer: { ctc: LPA(15), joining: new Date(now() + 12 * DAY).toISOString(), sent_at: ago(9) },
+    stage: { aptitude: { score: 71, integrity: 100, at: ago(34), minutes: 40 }, round1: { score: 74, pass: true, at: ago(28), questions: 9 }, round2: { score: 76, pass: true, at: ago(20), cases: '9/12', plagiarism: 'clear' }, hr: { decision: 'selected', at: ago(11) } } }),
 ];
-candidates.push({ ...cand({ name: 'Hidden Person', job_id: 14, skills: ['Excel'], experience: 2, status: 'shortlisted' }), company_id: 2 });
+// Another company's data, to prove nobody at Zenith Tech can see it (linked by company, not by a fixed job id)
+candidates.push({ ...cand({ name: 'Hidden Person', job_id: jobs.find((j) => j.company_id === 2).id, skills: ['Excel'], experience: 2, status: 'shortlisted' }), company_id: 2 });
 
 // Screening result for each seeded candidate is worked out from the CV facts above (no score without a reason)
 candidates.forEach((c) => { const j = jobs.find((x) => x.id === c.job_id); c.match = screen(c, j); });
@@ -333,12 +370,13 @@ notifications.sort((a, b) => b.at.localeCompare(a.at));
 notifications.slice(7).forEach((n) => { n.read = true; });
 
 // ---------- events from M2 / M4 / M5 (keep the candidate status in step with every module) ----------
-export const hooks = { createTestInvite: null }; // set by the M4 mock
+export const hooks = { createTestInvite: null, createRound2Invite: null }; // set by the M4 / M6 mocks
 export function setStatus(c, status, by = 'System', reason) {
   if (!c || c.status === status) return;
   c.history.push({ from: c.status, to: status, by, at: new Date().toISOString(), reason });
   c.status = status; c.updated_at = new Date().toISOString();
 }
+const byRef = (ref) => (typeof ref === 'number' ? candById(ref) : candByName(ref)); // application id, or the name in seeded data
 const findCand = (who) => (who?.candidate_id ? candById(who.candidate_id) : candByName(who?.name));
 export const events = {
   // M4: test submitted or reviewed
@@ -353,15 +391,26 @@ export const events = {
     if (a.score_pct > a.pass_mark) setStatus(c, 'aptitude_passed', 'System');
     else { setStatus(c, 'rejected', 'System', `Aptitude ${a.score_pct}% – not above the ${a.pass_mark}% pass mark.`); c.reject_reason = `Aptitude score ${a.score_pct}% – not above the ${a.pass_mark}% pass mark.`; }
   },
-  round1Invite(name, token) { const c = candByName(name); if (c) { c.links.r1_token = token; } },
-  round1Booked(name) { const c = candByName(name); if (c && ['aptitude_passed', 'round1_scheduled'].includes(c.status)) setStatus(c, 'round1_scheduled'); },
+  round1Invite(ref, token) { const c = byRef(ref); if (c) { c.links.r1_token = token; } },
+  round1Booked(ref) { const c = byRef(ref); if (c && ['aptitude_passed', 'round1_scheduled'].includes(c.status)) setStatus(c, 'round1_scheduled'); },
   hrBooked(c) { if (['client_approved', 'round2_passed'].includes(c.status)) setStatus(c, 'hr_interview'); },
+  // M6: Round 2 evaluated (or reviewed). 60 % and above passes; a plagiarism flag waits for a person.
+  round2Result(s) {
+    const c = candById(s.candidate_id); if (!c) return;
+    const cases = s.tasks.reduce((a, t) => [a[0] + (t.cases_passed || 0), a[1] + (t.cases_total || 0)], [0, 0]);
+    c.stage.round2 = { score: s.total, pass: s.result === 'pass', at: s.finished_at, cases: cases[1] ? `${cases[0]}/${cases[1]}` : '—', plagiarism: s.plagiarism.state === 'flagged' ? (s.review ? `reviewed: ${s.review.decision}` : 'flagged') : 'clear' };
+    c.links.r2_id = s.id;
+    if (s.status === 'review') return; // nobody moves on or is rejected before the review
+    if (s.review?.decision === 'copied') { setStatus(c, 'rejected', s.review.by, `Round 2 copied code: ${s.review.reason}`); c.reject_reason = `Round 2: copied code confirmed by ${s.review.by}. ${s.review.reason}`; return; }
+    if (s.result === 'pass') setStatus(c, 'round2_passed');
+    else { setStatus(c, 'rejected', 'System', `Round 2 ${s.total}% – below the ${s.pass_mark}% pass mark.`); c.reject_reason = `Round 2 score ${s.total}% – below the ${s.pass_mark}% pass mark.`; }
+  },
   round1NoShow(name) { const c = candByName(name); if (c) setStatus(c, 'no_show'); },
-  round1Result(name, sc) {
-    const c = candByName(name); if (!c) return;
+  round1Result(ref, sc) {
+    const c = byRef(ref); if (!c) return;
     c.stage.round1 = { score: sc.total, pass: sc.result === 'pass', at: sc.started_at, questions: sc.questions.length };
     c.links.scorecard_id = sc.id;
-    if (sc.result === 'pass') setStatus(c, 'round1_passed');
+    if (sc.result === 'pass') { setStatus(c, 'round1_passed'); if (jobById(c.job_id)?.rounds.round2.on) hooks.createRound2Invite?.(c); }
     else { setStatus(c, 'rejected', 'System', `Round 1 ${sc.total}% – below the 60% pass mark.`); c.reject_reason = `Round 1 score ${sc.total}% – below the 60% pass mark (AI interview scorecard).`; }
   },
 };

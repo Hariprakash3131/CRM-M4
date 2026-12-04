@@ -9,8 +9,10 @@
 // Everything lives in memory: reloading the page resets the demo.
 import { TOPICS } from '../modules/m4/constants';
 import { buildM5Routes, createRound1Invite } from './m5Mock';
-import { buildCoreRoutes } from './coreMock';
-import { candByName, events, hooks, jobs as allJobs, log } from './store';
+import { buildCoreRoutes, who } from './coreMock';
+import { buildM6Routes } from './m6Mock';
+import { buildPortalRoutes } from './portalMock';
+import { candById, candByName, events, hooks, jobs as allJobs, log } from './store';
 import { currentUser } from '../shared/auth';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -111,7 +113,8 @@ const invites = {
 const mine = (inv) => {
   const u = currentUser();
   if (u.kind !== 'candidate') throw httpError(401, 'Sign in to your candidate portal to open the test.');
-  if (inv.candidate_id ? inv.candidate_id !== u.id : inv.candidate.name !== u.name) throw httpError(403, 'This test link belongs to another candidate. Sign in with your own account.');
+  // by email: one person can have several applications
+  if (inv.candidate_id ? candById(inv.candidate_id)?.email !== u.email : inv.candidate.name !== u.name) throw httpError(403, 'This test link belongs to another candidate. Sign in with your own account.');
 };
 
 const attempts = {};
@@ -343,6 +346,8 @@ const routes = [
 
 routes.push(...buildM5Routes({ httpError, body }));
 routes.push(...buildCoreRoutes({ httpError, body }));
+routes.push(...buildM6Routes({ httpError, body, who }));
+routes.push(...buildPortalRoutes({ httpError, body, who }));
 
 // M3 → M4: a shortlisted candidate gets the aptitude test link of their job, valid 7 days (workflow step 6)
 hooks.createTestInvite = (c) => {

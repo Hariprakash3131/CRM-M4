@@ -7,7 +7,7 @@ import { ago } from '../../../shared/utils/when';
 
 export const NOTE_ICON = { ai: ['stars', 'bg-brand-50 text-brand-600'], flag: ['exclamation-triangle', 'bg-red-50 text-red-700'], ok: ['check-lg', 'bg-green-50 text-green-700'],
   offer: ['currency-rupee', 'bg-green-50 text-green-700'], clock: ['hourglass-split', 'bg-amber-50 text-amber-700'], r1: ['camera-video', 'bg-brand-50 text-brand-600'],
-  up: ['upload', 'bg-brand-50 text-brand-600'], job: ['briefcase', 'bg-brand-50 text-brand-600'] };
+  up: ['upload', 'bg-brand-50 text-brand-600'], job: ['briefcase', 'bg-brand-50 text-brand-600'], code: ['code-slash', 'bg-brand-50 text-brand-600'] };
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);

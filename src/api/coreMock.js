@@ -2,7 +2,7 @@
 // bulk upload) and M3 (candidates, AI screening, override, talent pool, shortlist board, compare, fake CV).
 // It follows the brief's rules, so the frontend can be tried end to end before the Django API is ready.
 import {
-  CATEGORIES, COMPANY_ID, DEMO_TOTP, LPA, ORDER, STATUS, audit, candById, candidates, clientUsers, company, hooks, jobById, jobs,
+  CATEGORIES, COMPANY_ID, DEMO_TOTP, LPA, ORDER, STATUS, audit, candById, candidates, clientUsers, company, hooks, jobById, jobRequests, jobs,
   log, notifications, notify, rolePermissions, screen, setStatus, userByEmail, userById, users,
 } from './store';
 import { MODULES, ROLE_NAME, STAFF_ROLES } from '../shared/permissions';
@@ -11,7 +11,7 @@ const DAY = 86400000;
 const iso = (t = Date.now()) => new Date(t).toISOString();
 
 // ---------- who is calling (from the JWT in the Authorization header) ----------
-function who(cfg) {
+export function who(cfg) {
   const h = cfg.headers?.Authorization || cfg.headers?.authorization || '';
   const m = String(h).match(/demo\.(staff|candidate|client)\.(\d+)/);
   if (!m) return null;
@@ -57,6 +57,24 @@ export function buildCoreRoutes({ httpError, body }) {
   };
   const jobOr = (u, id) => { const j = jobById(id); if (!j || !jobVisible(u, j)) throw httpError(404, 'This job was not found.'); return j; };
   const candOr = (u, id) => { const c = candById(id); if (!c || !candVisible(u, c)) throw httpError(404, 'This candidate was not found, or is not assigned to you.'); return c; };
+  // Client portal scope: the client's own jobs, and only candidates the recruiter shared (section 4A)
+  const clientJobs = (me) => jobs.filter((j) => j.company_id === COMPANY_ID && j.client === me.client);
+  const clientCands = (me) => candidates.filter((c) => c.company_id === COMPANY_ID && jobById(c.job_id)?.client === me.client && (SHARED.includes(c.status) || c.stage.client));
+  const clientCandOr = (me, id) => { const c = clientCands(me).find((x) => x.id === +id); if (!c) throw httpError(404, 'This candidate was not found or was not shared with you.'); return c; };
+  const clientView = (c, full = false) => {
+    const j = jobById(c.job_id); const hc = hireConfidence(c);
+    const v = { id: c.id, name: c.name, initials: c.initials, location: c.location, experience: c.experience, notice_days: c.notice_days, expected_ctc: c.expected_ctc,
+      job: { id: j.id, title: j.title }, status: c.status, status_label: STATUS[c.status][0], status_kind: STATUS[c.status][1],
+      client_state: c.stage.client?.state || 'pending', shared_at: c.stage.client?.at || c.updated_at, decided_by: c.stage.client?.by || null,
+      can_decide: c.status === 'client_review', match: c.match.score, hire_confidence: hc ? { score: hc.score, level: hc.level } : null,
+      scores: { aptitude: c.stage.aptitude ? { score: c.stage.aptitude.score, integrity: c.stage.aptitude.integrity } : null,
+        round1: c.stage.round1 ? { score: c.stage.round1.score, pass: c.stage.round1.pass } : null,
+        round2: c.stage.round2 ? { score: c.stage.round2.score, pass: c.stage.round2.pass, cases: c.stage.round2.cases, plagiarism: c.stage.round2.plagiarism } : null },
+      comments: c.client_comments || [] };
+    if (!full) return v;
+    return { ...v, skills: c.skills, matched: c.match.matched, missing: c.match.missing, reason: c.match.reason, evidence: c.match.evidence, education: c.education,
+      hire_parts: hc?.parts || [], weights: c.match.breakdown };
+  };
 
   // ---------- views ----------
   const PRE_SHORTLIST = ['applied', 'profile_complete', 'screened', 'recruiter_review', 'not_qualified'];
@@ -94,7 +112,7 @@ export function buildCoreRoutes({ httpError, body }) {
     };
     if (!full) return v;
     return { ...v, education: blind ? 'Hidden in blind mode' : c.education, skills: c.skills, match: c.match, hire_confidence: hireConfidence(c), reject_reason: c.reject_reason || null,
-      history: c.history, links: c.links, timeline: timeline(c, j), consent: c.consent, fake: c.fake, assigned: c.assigned,
+      history: c.history, links: c.links, timeline: timeline(c, j), consent: c.consent, fake: c.fake, assigned: c.assigned, client_comments: c.client_comments || [],
       can: { override: can(u, 'screening', 'override') && !['rejected', 'withdrawn', 'joined'].includes(c.status), share: can(u, 'candidates', 'update') && !!j.client && shareable(c), pool: can(u, 'candidates', 'update') } };
   };
   const shareable = (c) => { const j = jobById(c.job_id); return ['round2_passed'].includes(c.status) || (c.status === 'round1_passed' && !j.rounds.round2.on); };
@@ -125,13 +143,13 @@ export function buildCoreRoutes({ httpError, body }) {
     }
     if (j.rounds.round2.on) {
       const r = c.stage.round2;
-      push('round2', 'Coding test · Round 2', r ? `${fmtD(r.at)} · ${r.cases} test cases · plagiarism ${r.plagiarism}` : c.status === 'round1_passed' ? 'Coding test link sent (M6)' : `Pass ≥ ${j.rounds.round2.pass}%`,
-        r ? (r.pass ? 'done' : 'failed') : c.status === 'round1_passed' ? 'current' : 'todo', r ? `${r.score}% ${r.pass ? 'Pass' : 'Fail'}` : null);
+      push('round2', 'Coding test · Round 2', r ? `${fmtD(r.at)} · ${r.cases} test cases · plagiarism ${r.plagiarism}` : c.status === 'round1_passed' ? (c.links.r2_token ? 'Coding test link sent · waiting for the candidate' : 'Waiting for the Round 2 link') : `Pass ≥ ${j.rounds.round2.pass}%`,
+        r ? (r.plagiarism === 'flagged' ? 'current' : r.pass ? 'done' : 'failed') : c.status === 'round1_passed' ? 'current' : 'todo', r ? `${r.score}% ${r.plagiarism === 'flagged' ? '· review' : r.pass ? 'Pass' : 'Fail'}` : null, c.links.r2_id ? `/assessments/round2/results/${c.links.r2_id}` : null);
     }
     if (j.client && j.rounds.client_hr.on) {
       const cl = c.stage.client;
-      push('client', 'Client approval', cl ? (cl.state === 'approved' ? `${fmtD(cl.at)} · approved by ${j.client}` : `Shared with ${j.client} · waiting for client`) : 'Shared after Round 2',
-        cl ? (cl.state === 'approved' ? 'done' : 'current') : 'todo', cl ? (cl.state === 'approved' ? 'Approved' : 'Pending') : null);
+      push('client', 'Client approval', cl ? (cl.state === 'approved' ? `${fmtD(cl.at)} · approved by ${j.client}` : cl.state === 'rejected' ? `${fmtD(cl.at)} · not approved by ${j.client}` : `Shared with ${j.client} · waiting for client`) : 'Shared after Round 2',
+        cl ? (cl.state === 'approved' ? 'done' : cl.state === 'rejected' ? 'failed' : 'current') : 'todo', cl ? (cl.state === 'approved' ? 'Approved' : cl.state === 'rejected' ? 'Rejected' : 'Pending') : null);
     }
     const hr = c.stage.hr;
     push('hr', 'HR interview', hr ? `${fmtD(hr.at)} · ${hr.decision === 'selected' ? 'Selected' : hr.decision}` : c.status === 'hr_interview' ? 'Booked · Teams / Meet link sent' : 'Teams link sent after approval', hr ? 'done' : c.status === 'hr_interview' ? 'current' : 'todo', hr ? 'Selected' : null);
@@ -479,6 +497,10 @@ export function buildCoreRoutes({ httpError, body }) {
       const j = { ...b, id: Math.max(...jobs.map((x) => x.id)) + 1, company_id: COMPANY_ID, status: b.submit ? 'pending' : 'draft', created_by: u.id, created_at: iso(), posted_at: null,
         approval: b.submit ? { submitted_at: iso() } : null, history: [] };
       delete j.submit;
+      // Made from a client's job request: the request is marked done and the client approves the job in their portal
+      const req = b.request_id && jobRequests.find((r) => r.id === +b.request_id && r.status === 'new');
+      if (b.request_id && !req) throw httpError(409, 'This job request was already turned into a job.');
+      if (req) { req.status = 'converted'; req.job_id = j.id; j.client = req.client; }
       jobs.push(j);
       log(u.name, b.submit ? 'jobs.submit' : 'jobs.create', j.title);
       if (b.submit) notify('job', 'Job waiting for approval', `${j.title} · created by ${u.name}`, `/jobs/${j.id}/approve`, { roles: ['admin', 'hr_manager'] });
@@ -728,7 +750,11 @@ export function buildCoreRoutes({ httpError, body }) {
           // the candidate sees the result and next step, never another candidate or the reasons used internally
           match: ['not_qualified', 'shortlisted', 'aptitude_invited', 'recruiter_review'].includes(c.status) || ORDER.indexOf(c.status) > 3 ? c.match.score : null,
           next: c.status === 'aptitude_invited' && c.links.test_token ? { label: 'Take your aptitude test', to: `/test/${c.links.test_token}` }
-            : ['aptitude_passed', 'round1_scheduled', 'no_show'].includes(c.status) && c.links.r1_token ? { label: c.status === 'round1_scheduled' ? 'See your interview' : 'Pick your interview time', to: `/interview/${c.links.r1_token}` } : null,
+            : c.status === 'round1_passed' && c.links.r2_token && !c.links.r2_id ? { label: 'Take your coding test (Round 2)', to: `/round2/${c.links.r2_token}` }
+            : ['aptitude_passed', 'round1_scheduled', 'no_show'].includes(c.status) && c.links.r1_token ? { label: c.status === 'round1_scheduled' ? 'See your interview' : 'Pick your interview time', to: `/interview/${c.links.r1_token}` }
+            : c.status === 'hr_interview' ? { label: 'See your HR interview', to: '/portal/interviews' }
+            : c.status === 'offer_sent' && Date.now() <= Date.parse(c.offer?.valid_until) ? { label: 'Read and answer your offer', to: `/portal/offers/${c.id}` }
+            : c.status === 'offer_accepted' && c.documents?.some((d) => ['missing', 'rejected'].includes(d.status)) ? { label: 'Upload your documents', to: '/portal/documents' } : null,
           steps: timeline(c, j).map(({ key, title, state }) => ({ key, title, state })),
           message: portalMessage(c, j) }; }) };
     }],
@@ -742,6 +768,112 @@ export function buildCoreRoutes({ httpError, body }) {
       candidates.filter((c) => c.email === me.email).forEach((c) => { c.deletion_requested = iso(); });
       log(me.name, 'privacy.delete_request', 'Candidate asked to delete their data (DPDP Act 2023)');
       return { requested_at: iso(), within_days: 30 };
+    }],
+
+    // ======================= Client portal (agency clients, section 4A) =======================
+    // A client sees only its own jobs and only the candidates the recruiter has shared with it.
+    // No phone or email of candidates is shown, and nothing here opens a staff screen.
+
+    ['get', /^\/client\/summary\/$/, (_, cfg) => {
+      const me = need(cfg, 'client');
+      const mine = clientCands(me);
+      return { client: me.client, name: me.name,
+        waiting: mine.filter((c) => c.status === 'client_review').length,
+        approved: mine.filter((c) => c.stage.client?.state === 'approved').length,
+        jobs_to_approve: clientJobs(me).filter((j) => j.status === 'pending' && !j.approval?.client_approved_at).length,
+        offers: candidates.filter((c) => c.company_id === COMPANY_ID && clientJobs(me).some((j) => j.id === c.job_id) && OFFERS.includes(c.status)).length };
+    }],
+    ['get', /^\/client\/candidates\/$/, (_, cfg) => {
+      const me = need(cfg, 'client');
+      const { state = 'waiting', job = '' } = cfg.params || {};
+      const list = clientCands(me).filter((c) => (!job || c.job_id === +job)
+        && (state === 'all' || (state === 'waiting' ? c.status === 'client_review' : state === 'approved' ? c.stage.client?.state === 'approved' : c.stage.client?.state === 'rejected')));
+      return { results: list.sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map((c) => clientView(c)), jobs: clientJobs(me).filter((j) => j.status !== 'draft').map((j) => ({ id: j.id, title: j.title })) };
+    }],
+    ['get', /^\/client\/candidates\/(\d+)\/$/, (m, cfg) => {
+      const me = need(cfg, 'client');
+      return clientView(clientCandOr(me, m[1]), true);
+    }],
+    // Approve for the HR interview, or reject with a comment (client portal flow; rule 7)
+    ['post', /^\/client\/candidates\/(\d+)\/decision\/$/, (m, cfg) => {
+      const me = need(cfg, 'client');
+      const c = clientCandOr(me, m[1]); const j = jobById(c.job_id); const b = body(cfg);
+      const comment = String(b.comment || '').trim();
+      if (c.status !== 'client_review') throw httpError(409, 'You have already decided on this candidate.');
+      if (b.decision === 'approve') {
+        setStatus(c, 'client_approved', `${me.name} (${me.client})`, comment || 'Approved for the HR interview');
+        c.stage.client = { state: 'approved', at: iso(), by: me.name };
+        notify('ok', 'Client approved', `${me.client} approved ${c.name} for the HR interview`, `/candidates/${c.id}`);
+      } else if (b.decision === 'reject') {
+        if (comment.length < 10) throw httpError(400, 'Write a comment of at least 10 characters so the recruiter knows why.');
+        setStatus(c, 'rejected', `${me.name} (${me.client})`, `Client: ${comment}`);
+        c.reject_reason = `Not approved by ${me.client}: ${comment}`;
+        c.stage.client = { state: 'rejected', at: iso(), by: me.name };
+        notify('warn', 'Client rejected', `${me.client} rejected ${c.name} · “${comment.slice(0, 60)}”`, `/candidates/${c.id}`);
+      } else throw httpError(400, 'Choose approve or reject.');
+      if (comment) c.client_comments = [...(c.client_comments || []), { by: me.name, at: iso(), text: comment }];
+      log(`${me.name} (${me.client})`, b.decision === 'approve' ? 'client.approve' : 'client.reject', `${c.name} · ${j.title}`, comment ? { reason: comment } : {});
+      return clientView(c, true);
+    }],
+    ['post', /^\/client\/candidates\/(\d+)\/comments\/$/, (m, cfg) => {
+      const me = need(cfg, 'client');
+      const c = clientCandOr(me, m[1]); const text = String(body(cfg).text || '').trim();
+      if (text.length < 2) throw httpError(400, 'Write your comment first.');
+      if (text.length > 1000) throw httpError(400, 'Keep the comment under 1,000 characters.');
+      c.client_comments = [...(c.client_comments || []), { by: me.name, at: iso(), text }];
+      notify('info', 'Client comment', `${me.client} on ${c.name}: “${text.slice(0, 60)}”`, `/candidates/${c.id}`);
+      return clientView(c, true);
+    }],
+    ['get', /^\/client\/jobs\/$/, (_, cfg) => {
+      const me = need(cfg, 'client');
+      const jobsOut = clientJobs(me).filter((j) => j.status !== 'draft').sort((a, b) => b.created_at.localeCompare(a.created_at)).map((j) => {
+        const cs = candidates.filter((c) => c.company_id === COMPANY_ID && c.job_id === j.id);
+        return { id: j.id, title: j.title, location: j.location, work_mode: j.work_mode, openings: j.openings, exp_min: j.exp_min, exp_max: j.exp_max, salary_min: j.salary_min, salary_max: j.salary_max,
+          skills: j.skills, description: j.description, status: j.status, created_at: j.created_at, posted_at: j.posted_at,
+          needs_my_approval: j.status === 'pending' && !j.approval?.client_approved_at, client_approved_at: j.approval?.client_approved_at || null,
+          counts: { applied: cs.length, shared: cs.filter((c) => SHARED.includes(c.status) || c.stage.client).length, approved: cs.filter((c) => c.stage.client?.state === 'approved').length } };
+      });
+      const requests = jobRequests.filter((r) => r.company_id === COMPANY_ID && r.client === me.client).sort((a, b) => b.at.localeCompare(a.at));
+      return { jobs: jobsOut, requests };
+    }],
+    ['post', /^\/client\/jobs\/(\d+)\/approve\/$/, (m, cfg) => {
+      const me = need(cfg, 'client');
+      const j = jobById(m[1]);
+      if (!j || j.client !== me.client) throw httpError(404, 'This job was not found.');
+      if (j.status !== 'pending' || j.approval?.client_approved_at) throw httpError(409, 'This job is not waiting for your approval.');
+      j.approval = { ...(j.approval || {}), client_approved_at: iso(), client_ref: `Approved in the client portal by ${me.name}`, client_recorded_by: me.name };
+      log(`${me.name} (${me.client})`, 'jobs.client_approval', `${j.title} · ${me.client}`);
+      notify('job', 'Client approved a job', `${me.client} approved ${j.title} · ready for HR to publish`, `/jobs/${j.id}/approve`, { roles: ['admin', 'hr_manager', 'recruiter'] });
+      return { ok: true, client_approved_at: j.approval.client_approved_at };
+    }],
+    ['post', /^\/client\/job-requests\/$/, (_, cfg) => {
+      const me = need(cfg, 'client');
+      const b = body(cfg);
+      const title = String(b.title || '').trim();
+      if (title.length < 3) throw httpError(400, 'Enter the job title.');
+      if (!String(b.location || '').trim()) throw httpError(400, 'Enter the location.');
+      if (!(b.openings >= 1)) throw httpError(400, 'Openings must be 1 or more.');
+      if (!(b.exp_min >= 0 && b.exp_max >= b.exp_min)) throw httpError(400, 'The experience range looks wrong (minimum must not be above maximum).');
+      if (!(b.salary_min > 0 && b.salary_max >= b.salary_min)) throw httpError(400, 'The salary range looks wrong (minimum must not be above maximum).');
+      if (!b.skills?.length) throw httpError(400, 'Add at least one skill.');
+      const r = { id: Math.max(0, ...jobRequests.map((x) => x.id)) + 1, company_id: COMPANY_ID, client: me.client, by: me.name, at: iso(), title, location: b.location.trim(),
+        openings: +b.openings, exp_min: +b.exp_min, exp_max: +b.exp_max, salary_min: +b.salary_min, salary_max: +b.salary_max, skills: b.skills, notes: String(b.notes || '').trim(), status: 'new', job_id: null };
+      jobRequests.push(r);
+      log(`${me.name} (${me.client})`, 'job_requests.create', `${title} · ${me.client}`);
+      notify('job', 'New job request', `${me.client} asked for a ${title}`, `/jobs?request=${r.id}`, { roles: ['admin', 'hr_manager', 'recruiter'] });
+      return r;
+    }],
+    ['get', /^\/client\/offers\/$/, (_, cfg) => {
+      const me = need(cfg, 'client');
+      const ids = clientJobs(me).map((j) => j.id);
+      return candidates.filter((c) => c.company_id === COMPANY_ID && ids.includes(c.job_id) && OFFERS.includes(c.status)).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map((c) => ({
+        id: c.id, name: c.name, initials: c.initials, job: jobById(c.job_id).title, status: c.status, status_label: STATUS[c.status][0], status_kind: STATUS[c.status][1],
+        hr: c.stage.hr || null, offer: c.offer ? { joining: c.offer.joining, sent_at: c.offer.sent_at, accepted_at: c.offer.accepted_at || null } : null, updated_at: c.updated_at }));
+    }],
+    // Staff: client job requests waiting to become jobs
+    ['get', /^\/job-requests\/$/, (_, cfg) => {
+      const u = need(cfg); perm(u, 'jobs', 'create');
+      return jobRequests.filter((r) => r.company_id === COMPANY_ID && r.status === 'new').sort((a, b) => b.at.localeCompare(a.at));
     }],
   ];
 
@@ -796,7 +928,7 @@ function moveFor(c, j) {
   if (st === 'integrity_review') return { ok: false, why: 'A recruiter must review the clips first', label: 'Review clips', link: c.links.attempt_id ? `/proctoring/review/${c.links.attempt_id}` : null };
   if (st === 'aptitude_passed') return { ok: false, why: 'Round 1 invite sent · waiting for the candidate to pick a slot', label: 'Invite sent' };
   if (st === 'round1_scheduled') return { ok: false, why: 'Round 1 is booked; the scorecard moves the card', label: 'Booked' };
-  if (st === 'round1_passed') return j.rounds.round2.on ? { ok: false, why: 'Waiting for the Round 2 result (M6)', label: 'In Round 2' } : (j.client ? { ok: true, action: 'share', label: 'Share to client' } : { ok: true, action: 'to_hr', label: 'Move to HR' });
+  if (st === 'round1_passed') return j.rounds.round2.on ? (c.links.r2_id ? { ok: false, why: 'Plagiarism match · a person must review the Round 2 result', label: 'Review Round 2', link: `/assessments/round2/results/${c.links.r2_id}` } : { ok: false, why: 'Waiting for the candidate to finish Round 2', label: 'In Round 2' }) : (j.client ? { ok: true, action: 'share', label: 'Share to client' } : { ok: true, action: 'to_hr', label: 'Move to HR' });
   if (st === 'round2_passed') return j.client ? { ok: true, action: 'share', label: 'Share to client' } : { ok: true, action: 'to_hr', label: 'Move to HR' };
   if (st === 'client_review') return { ok: false, why: `Waiting for ${j.client} to approve`, label: 'With client' };
   if (st === 'client_approved') return { ok: false, why: 'Book the HR interview from the calendar', label: 'Schedule HR', link: '/interviews' };
@@ -814,11 +946,14 @@ function portalMessage(c, j) {
     integrity_review: 'Your test is being checked by a recruiter. Nobody is rejected without a human review.',
     aptitude_passed: 'You passed the aptitude test. Pick a time for your AI interview (Round 1).',
     round1_scheduled: 'Your AI interview is booked. You can reschedule once.',
-    round1_passed: 'You passed Round 1. The coding test link comes next.',
+    round1_passed: c.links.r2_id ? 'Your coding test is submitted. A recruiter is reviewing the result.' : c.links.r2_token ? 'You passed Round 1. Take your coding test (Round 2) before the link expires (5 days).' : 'You passed Round 1. The coding test link comes next.',
     round2_passed: 'You passed Round 2. The next step is the HR interview.',
     client_review: 'You passed Round 2. Your profile is with the hiring team.',
     client_approved: 'Good news – you move to the HR interview. We will send the time.',
-    hr_interview: 'Your HR interview is booked. The Teams / Meet link is in your email.',
+    offer_sent: Date.now() > Date.parse(c.offer?.valid_until) ? 'Your offer has expired. Contact your recruiter if you are still interested.' : 'Your offer letter is ready. Accept it with your passkey before it expires.',
+    offer_accepted: 'You accepted the offer. Your joining date and documents follow here.',
+    offer_declined: 'You declined the offer. Thank you for your time with us.',
+    hr_interview: 'Your HR interview is booked. The time and the Teams / Meet link are in Tests & interviews.',
     selected: 'You are selected. Your offer letter will appear here.',
     rejected: 'Thank you for your time. We won’t move forward this time.',
     no_show: 'You missed your interview and the extra slot. Contact your recruiter if this was a mistake.',
@@ -828,3 +963,7 @@ function portalMessage(c, j) {
   };
   return m[c.status] || 'Your application is moving. Check back here for updates.';
 }
+
+// ---------- client portal helpers (used by buildCoreRoutes) ----------
+const SHARED = ['client_review', 'client_approved', 'hr_interview', 'selected', 'offer_sent', 'offer_accepted', 'offer_declined', 'joined'];
+const OFFERS = ['hr_interview', 'selected', 'offer_sent', 'offer_accepted', 'offer_declined', 'joined'];

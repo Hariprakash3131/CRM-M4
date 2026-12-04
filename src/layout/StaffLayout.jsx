@@ -20,7 +20,7 @@ const NAV = [
 const TITLES = [
   ['/dashboard', 'Dashboard'], ['/jobs/new', 'Jobs', 'Create a job'], ['/jobs', 'Jobs', 'All jobs'], ['/candidates/fake-cv', 'Candidates', 'Fake CV review'],
   ['/candidates/compare', 'Candidates', 'Compare candidates'], ['/candidates', 'Candidates', 'All candidates and talent pool'], ['/board', 'Shortlist board'],
-  ['/assessments', 'Assessments', 'Aptitude tests'], ['/proctoring', 'Proctoring', 'Integrity review'], ['/interviews', 'Interviews', 'Scheduling and AI interview'],
+  ['/assessments/round2', 'Assessments', 'Round 2 · coding and practical tests'], ['/assessments', 'Assessments', 'Aptitude tests'], ['/proctoring', 'Proctoring', 'Integrity review'], ['/interviews', 'Interviews', 'Scheduling and AI interview'],
   ['/reports', 'Reports', 'Hiring analytics'], ['/settings', 'Settings'], ['/notifications', 'Notifications'],
 ];
 

@@ -91,10 +91,36 @@ export const portal = {
   me: () => get('/portal/me/'),
   exportData: () => post('/portal/export/'),
   requestDelete: () => post('/portal/delete-request/'),
+  updates: () => get('/portal/updates/'),
+  rounds: () => get('/portal/rounds/'),
+  hrSlots: (id) => get(`/portal/applications/${id}/hr-slots/`),
+  hrReschedule: (id, start) => post(`/portal/applications/${id}/hr-reschedule/`, { start }),
+  offers: () => get('/portal/offers/'),
+  acceptOffer: (id, assertion) => post(`/portal/offers/${id}/accept/`, { assertion }),
+  rejectOffer: (id, reason) => post(`/portal/offers/${id}/reject/`, { reason }),
+  documents: () => get('/portal/documents/'),
+  uploadDocument: (id, key, file) => { const fd = new FormData(); fd.append('file', file, file.name); return api.post(`/portal/documents/${id}/${key}/`, fd, { timeout: 120000 }).then((r) => r.data); },
+  profile: () => get('/portal/profile/'),
+  saveProfile: (b) => patch('/portal/profile/', b),
+  addPasskey: (credential) => post('/portal/passkey/', { credential }),
 };
 
 export const jobsExtra = {
   defaults: () => get('/jobs/defaults/'),
   draftDescription: (f) => post('/jobs/draft-description/', f),
   clientApproval: (id, reference) => post(`/jobs/${id}/client-approval/`, { reference }),
+  requests: () => get('/job-requests/'),
+};
+
+// Client portal (agency clients): own jobs, shared candidates, job requests, offers and joinings
+export const clientPortal = {
+  summary: () => get('/client/summary/'),
+  candidates: (params) => get('/client/candidates/', params),
+  candidate: (id) => get(`/client/candidates/${id}/`),
+  decide: (id, decision, comment) => post(`/client/candidates/${id}/decision/`, { decision, comment }),
+  comment: (id, text) => post(`/client/candidates/${id}/comments/`, { text }),
+  jobs: () => get('/client/jobs/'),
+  approveJob: (id) => post(`/client/jobs/${id}/approve/`),
+  requestJob: (b) => post('/client/job-requests/', b),
+  offers: () => get('/client/offers/'),
 };

@@ -1,8 +1,8 @@
-# HireIQ · AI Recruitment CRM · frontend for modules M1–M5
+# HireIQ · AI Recruitment CRM · frontend for modules M1–M6
 
 **Owner:** Hari Prakash (frontend) · **Backend pair:** Vignesh
 
-**Stack:** Vite 8 · React 19 · Tailwind CSS 4 (`@tailwindcss/vite`) · React Router 7 · Axios · Bootstrap Icons · Recharts 3 · MediaPipe (face detection in the browser) · `@simplewebauthn/browser` (passkeys) · oxlint
+**Stack:** Vite 8 · React 19 · Tailwind CSS 4 (`@tailwindcss/vite`) · React Router 7 · Axios · Bootstrap Icons · Recharts 3 · MediaPipe (face detection in the browser) · `@simplewebauthn/browser` (passkeys) · Monaco editor (`@monaco-editor/react` + `monaco-editor`, Round 2 only) · oxlint
 
 | Module | What is in it |
 |---|---|
@@ -11,8 +11,10 @@
 | **M3** Candidates and AI screening | Candidates and talent pool, add candidate, explainable AI match, override with reason, fake-CV review, compare, shortlist board, blind mode |
 | **M4** Aptitude test and proctoring | Question bank, test builder, proctored test, report, integrity review |
 | **M5** Scheduling and AI interview | Interview calendar, availability, slot picker, AI interview room, scorecard |
+| **M6** Round 2 coding and practical tests | Assessment library by role, preview and "Send to candidate", coding test instructions, Monaco code editor with Run and Submit, debugging, real-time problem and project task (GitHub link or zip), Round 2 results and report (test cases, code, plagiarism, AI evaluation, copy-paste / tab-switch log), plagiarism review with reason |
+| **Client portal** (agency clients) | Shared candidates with scores and reports, approve for HR interview or reject with a comment, comments, raise job requests, approve the job, offers & joinings |
 
-M6 (coding test, Round 2), M7 (client portal, offers, onboarding) and the chatbot belong to other teams. Their menu items are shown greyed out, and the client sign-in lands on a placeholder page.
+Offers, onboarding (M7) and the chatbot belong to other teams; their staff menu items are greyed out. The client portal here covers the client workflow from the requirements (section 4A and "Client portal flow"), so the M7 team can build on it.
 
 **All demo data is fictional.**
 
@@ -42,7 +44,7 @@ Password for every account: **`Demo@1234`** · authenticator code: **`246810`** 
 | Recruiter | kiran.rao@hireiq.in | Own jobs and their candidates; no approve |
 | Interviewer | karthik.m@hireiq.in | Only the candidates and interviews assigned to them |
 | Management | farah.zaidi@hireiq.in | Dashboard, reports, read-only views |
-| Client (Nova Bank) | meena.iyer@novabank.example | Client page (M7 placeholder) |
+| Client (Nova Bank) | meena.iyer@novabank.example | Client portal: Nova Bank's jobs and the candidates shared with Nova Bank |
 | Other company (must be refused) | daniel.mathew@contoso.example | Can't sign in to the Zenith Tech workspace |
 
 Candidates (portal at `/portal/login`):
@@ -58,6 +60,11 @@ Candidates (portal at `/portal/login`):
 | karan.s@mail.com | Missed Round 1 → one more slot | `/interview/r1-missed` |
 | farhan.a@mail.com | No-show | `/interview/r1-noshow` |
 | sameer.k@mail.com | Test flagged, waiting for review | `/interview/r1-30` after HR marks the test Valid |
+| asha.t@mail.com | Round 1 passed → coding test | `/round2/r2-asha` |
+| nandini.d@mail.com | HR interview booked (can change the time once) | `/portal/interviews` |
+| ravi.s@mail.com | Offer waiting: accept with passkey or reject | `/portal/offers` |
+| ritu.s@mail.com | Offer expired | `/portal/offers` |
+| arjun.m@mail.com | Offer accepted → upload documents, one rejected by HR | `/portal/documents` |
 
 Setup codes: **K7Q4-29XM** (Manoj Singh, Recruiter, valid) · **P3X8-M2KD** (Ananya Bose, expired) · **C9L2-7QWE** (Rahul Bhat, Orbit Labs client).
 
@@ -127,7 +134,28 @@ Run `npm run dev` and follow each one from a fresh page load.
 14. **Reports and session.**
     1. As `farah.zaidi@hireiq.in`, open Reports: time to hire, source quality, recruiter performance, cost per hire. Filter by Source. **Export Excel** downloads a CSV.
     2. Leave the app idle for 30 minutes (or edit `last` in `localStorage['hireiq-session']`): "Your session has ended".
-15. **Phone.** At 390 px wide, the staff pages show the bottom bar (Home · Jobs · Candidates · More) and nothing scrolls sideways.
+15. **Client portal.**
+    1. Sign in as `meena.iyer@novabank.example` (Client tab). You land on Candidates: Priya Sharma waits for you; Approved lists Meera, Arjun and Anita. No phone numbers or emails are shown.
+    2. Open Priya → scores (aptitude + integrity, Round 1, Round 2), AI match evidence, Hire Confidence → add a comment → **Approve for HR interview**.
+    3. Job requests → **Review & approve** Mobile Developer (Flutter). As Nisha, `/jobs` → that job → Approve shows "Nova Bank approved" and can be published.
+    4. **Raise job request** (title, location, experience, salary, skills). As `kiran.rao@hireiq.in`, Jobs shows "Client job requests" → **Create job from request** opens a prefilled job form.
+    5. As Kiran, `/board/1` → Vikram Nair → **Share to client**. As Meena, **Reject** needs a 10+ character comment; staff see the reason on Vikram's profile.
+    6. Offers & joinings shows Arjun Mehta: offer accepted with the joining date.
+    7. Opening `/dashboard` as a client sends you to the staff sign-in; another client's candidate shows "Not found".
+16. **Round 2 coding test (M6).**
+    1. Sign in as `asha.t@mail.com` → **Take your coding test (Round 2)**. **Start the test** stays disabled until the rules box is ticked.
+    2. Task 1: **Run** on the starter code fails both sample tests. Write a solution (for example a `Map` with `get(...) ?? 0`) → **Run** shows 2/2 → **Submit task**.
+    3. Task 2 (debugging): **Run** fails ("page 1 shows 11–20"). Remove a `)` → **Run** shows "The code didn’t compile". Fix it to `(page - 1) * size`; the toolbar shows **Saved**.
+    4. Task 3 (project): `github.com/x` keeps **Save link** disabled; a `.txt` file is refused; `https://github.com/you/jobs-list` → "Saved for this task".
+    5. Switch to another browser tab and back: "You left the test tab 1 time". **Finish test** lists the tasks not yet submitted → **Finish and submit all** → the portal shows "You passed Round 2".
+    6. Every run says "Demo mode: … not a real Judge0 run". The mock never runs code.
+17. **Round 2 review (M6).**
+    1. As `kiran.rao@hireiq.in`: Assessments → **Round 2 library**. Filter by role (Java → 1), by task type (Project → 5), or search `zzz` → **Clear filters**.
+    2. Open React frontend developer → **Send to candidate** → Asha (Matches role) → "Round 2 link sent".
+    3. **Round 2 results** → **Needs review** → Rohan Kapoor: 100% plagiarism match, paste and tab-switch log, AI evaluation marked "Recommendation".
+    4. **Review the match** → Copied needs a reason of 10+ characters → Rohan is Rejected with the reason. (Reload first, then as `nisha.kapoor@hireiq.in` choose **Own work**: the score stands and he passes Round 2.)
+    5. As `aditi.rao@hireiq.in` (Interviewer), only Rohan (assigned) is listed and there is no review button. As `farah.zaidi@hireiq.in`, the report opens read-only and the library says "You don’t have access".
+18. **Phone.** At 390 px wide, the staff pages show the bottom bar (Home · Jobs · Candidates · More) and nothing scrolls sideways.
 
 ## Pages and routes
 
@@ -144,7 +172,7 @@ Run `npm run dev` and follow each one from a fresh page load.
 | Settings: company, users, roles, templates, integrations, notifications, subscription | `/settings/*` | `users.read` (edit: Admin) |
 | Audit log | `/settings/audit` | `audit.read` |
 | Azure Marketplace welcome | `/marketplace?token=…` | New subscriber |
-| Client home (placeholder for M7) | `/client` | Client users |
+| Client portal: candidates, candidate, job requests, raise request, offers & joinings | `/client`, `/client/candidates/:id`, `/client/jobs`, `/client/jobs/new`, `/client/offers` | Client users (own company only) |
 
 ### M2
 | Page | Route | Who |
@@ -155,6 +183,7 @@ Run `npm run dev` and follow each one from a fresh page load.
 | Approve or send back | `/jobs/:id/approve` | `jobs.approve` (HR Manager, Admin) |
 | Career page, job, apply | `/careers`, `/careers/jobs/:id`, `/careers/jobs/:id/apply` | Public |
 | Candidate portal home | `/portal` | Signed-in candidate |
+| Candidate: tests and interviews, offers, joining documents, profile | `/portal/interviews`, `/portal/offers`, `/portal/documents`, `/portal/profile` | Signed-in candidate |
 
 ### M3
 | Page | Route | Who |
@@ -184,6 +213,13 @@ Run `npm run dev` and follow each one from a fresh page load.
 | Scorecard | `/interviews/scorecards/:id` | Staff (Management: no recording) |
 | Slot picker, consent, AI room, finished | `/interview/:token`, `/consent`, `/live`, `/done` | The candidate the link belongs to |
 
+### M6
+| Page | Route | Who |
+|---|---|---|
+| Round 2 library, assessment preview | `/assessments/round2`, `/assessments/round2/library/:id` | `assessments.read` (Send: `interviews.create`) |
+| Round 2 results, report | `/assessments/round2/results`, `/assessments/round2/results/:id` | `interviews.read` (Interviewer: assigned only; review: Recruiter, HR, Admin) |
+| Instructions, coding test, submitted | `/round2/:token`, `/live`, `/done` | The candidate the link belongs to |
+
 ## Folder structure
 
 ```
@@ -193,6 +229,7 @@ src/
   api/coreApi.js           M1–M3 API calls       · api/coreMock.js + api/store.js  fictional M1–M3 backend
   api/m4Api.js             M4 API calls          · api/mock.js                      fictional M4 backend
   api/m5Api.js             M5 API calls          · api/m5Mock.js                    fictional M5 backend
+  api/m6Api.js             M6 API calls          · api/m6Mock.js                    fictional M6 backend (demo judge, never runs code)
   layout/                  StaffLayout (sticky sidebar, header search, bell, phone bar), CandidateLayout,
                            PublicLayout (career site), useSession (idle timeout, permission refresh)
   shared/auth.js           session, can('module.action'), 30-minute idle rule
@@ -202,7 +239,7 @@ src/
                            WeekCalendar, DateStrip, ByPath, ui
   shared/hooks/useLoad.js  data loading (newest request wins)
   shared/utils/            time, IST, money and date helpers
-  modules/m1 … m5/         pages, components and routes for each module
+  modules/m1 … m6/         pages, components and routes for each module
 ```
 
 ## Rules built in (frontend side)
@@ -272,6 +309,8 @@ The mock adapter serves these paths until the Django API is ready (`VITE_USE_MOC
 - **Jobs:** `GET|POST /jobs/` · `GET /jobs/defaults/` · `POST /jobs/draft-description/` · `GET|PUT|DELETE /jobs/:id/` · `POST /jobs/:id/approve/` · `/send-back/` (comment ≥ 10) · `/status/` · `/blind/` · `/client-approval/`
 - **Career page and portal:** `GET /public/jobs/` · `GET /public/jobs/:id/` · `POST /public/apply/check/` · `POST /public/apply/` · `GET /portal/me/` · `POST /portal/export/` · `POST /portal/delete-request/`
 
+**Client portal:** `GET /client/summary/` · `GET /client/candidates/?state=waiting|approved|rejected|all&job` · `GET /client/candidates/:id/` · `POST /client/candidates/:id/decision/` (`approve`, or `reject` with comment ≥ 10) · `POST /client/candidates/:id/comments/` · `GET /client/jobs/` · `POST /client/jobs/:id/approve/` · `POST /client/job-requests/` · `GET /client/offers/` · staff: `GET /job-requests/`, and `POST /jobs/` accepts `request_id`
+
 **M3:** `GET|POST /candidates/` · `GET /candidates/:id/` · `POST /candidates/:id/override/` (reason ≥ 10) · `/fake-review/` · `/pool/` · `/move/` · `POST /candidates/share/` · `GET /candidates/compare/?ids` · `GET /candidates/fake-cv/` · `POST /candidates/bulk-upload/` · `GET /board/:jobId/`
 
 **M4:**
@@ -296,6 +335,11 @@ The mock adapter serves these paths until the Django API is ready (`VITE_USE_MOC
 - **Staff side:** `GET /m5/interviews/?from&to` · `GET /m5/invites/?status=waiting` · `GET /m5/candidates/ready/` · `GET /m5/slots/?kind&from` · `POST /m5/interviews/` · `GET|PUT /m5/availability/` · `GET /m5/scorecards/:id/` · `/recording/` (410 if deleted) · `POST /m5/scorecards/:id/override/` · `/feedback/`
 - **Candidate side (owner only):** `GET /m5/invites/:token/` · `/slots/` · `POST /m5/invites/:token/book/` · `/face-match/` · `/start/` · `POST /m5/sessions/:id/answers/` · `/recording/` · `/finish/`
 
+**M6** (proposed contract – confirm with the Round 2 backend team in Swagger before switching off the mock):
+- **Staff side:** `GET /m6/assessments/?category&kind&q` · `GET /m6/assessments/:id/` · `GET /m6/eligible/` · `POST /m6/invites/` `{candidate_id, assessment_id}` · `GET /m6/submissions/?state=all|review|pass|fail|open` · `GET /m6/submissions/:id/` · `POST /m6/submissions/:id/review/` `{decision: original / copied, reason ≥ 10}`
+- **Candidate side (owner only):** `GET /m6/invites/:token/` (403 another candidate · 404 · 410 expired) · `POST /m6/invites/:token/start/` `{consent}` (resumes after a refresh) · `GET /m6/attempts/:id/` · `PUT /m6/attempts/:id/tasks/:key/` `{language, code}` · `POST …/tasks/:key/run/` (sample tests only, Judge0) · `POST …/tasks/:key/submit/` · `POST …/tasks/:key/project/` (`{github_url}` or multipart `file` .zip ≤ 20 MB) · `POST /m6/attempts/:id/events/` `{type: paste / copy / tab_switch}` · `POST /m6/attempts/:id/finish/` (hidden tests, plagiarism, AI evaluation)
+- Every run and report carries `judge` (`judge0` in production); the page shows a "Demo mode" note when it is `demo`.
+
 The backend must enforce everything the frontend hides:
 - company check and role permissions on every call
 - link ownership for tests and interviews
@@ -307,8 +351,8 @@ Demo note: the mock lets a booked candidate join an interview at any time. The r
 
 ## Merge into the team repo
 
-1. Branch from `develop` (for example `feature/M1-M5-frontend`).
-2. Copy `src/modules/m1…m5`, `src/layout`, `src/shared` and the `*Api.js` files.
+1. Branch from `develop` (for example `feature/M1-M6-frontend`).
+2. Copy `src/modules/m1…m6`, `src/layout`, `src/shared` and the `*Api.js` files.
 3. Keep the mock files only for demos.
 4. Set `VITE_USE_MOCK=false` and `VITE_API_URL` to the Django API.
 5. Check each module with Vignesh against Swagger, then ask a teammate to review before merging.

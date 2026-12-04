@@ -9,6 +9,7 @@ import StateView from '../../../shared/components/StateView';
 import { Badge, Icon, PageHeader } from '../../../shared/components/ui';
 import { ago, lpaRange } from '../../../shared/utils/when';
 import { JOB_STATUS, JOB_TABS } from '../constants';
+import ClientRequests from '../components/ClientRequests';
 
 export default function JobsList() {
   const [params, setParams] = useSearchParams();
@@ -25,6 +26,7 @@ export default function JobsList() {
       <PageHeader title="Jobs" sub={r.data ? `${r.data.total} jobs · ${counts.open || 0} open · ${counts.pending || 0} waiting for HR approval` : 'All jobs'}>
         {can('jobs.create') && <button className="btn-primary" onClick={() => nav('/jobs/new')}><Icon name="plus-lg" />Create job</button>}
       </PageHeader>
+      {can('jobs.create') && <ClientRequests />}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="-mx-4 flex gap-2 relative overflow-x-auto px-4 sm:mx-0 sm:px-0" role="tablist" aria-label="Job status">
           {JOB_TABS.map(([k, l]) => {

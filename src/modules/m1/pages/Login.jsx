@@ -119,7 +119,8 @@ function SignIn({ fixedKind }) {
               <summary className="cursor-pointer font-bold text-ink">Demo sign-in (fictional accounts)</summary>
               <p className="mt-2">Password for every demo account: <code className="font-bold text-ink">Demo@1234</code> · authenticator code: <code className="font-bold text-ink">246810</code>. Or use “Sign in with passkey” and pick an account.</p>
               <p className="mt-1">Staff: rohan.desai@hireiq.in (Admin) · nisha.kapoor@hireiq.in (HR) · kiran.rao@hireiq.in (Recruiter) · karthik.m@hireiq.in (Interviewer) · farah.zaidi@hireiq.in (Management)</p>
-              <p className="mt-1">Candidate: priya.s@mail.com · divya.m@mail.com · Client: meena.iyer@novabank.example</p>
+              <p className="mt-1">Candidate: aisha.k@mail.com (aptitude test) · divya.m@mail.com (Round 1) · asha.t@mail.com (Round 2) · nandini.d@mail.com (HR interview) · ravi.s@mail.com (offer) · arjun.m@mail.com (documents)</p>
+              <p className="mt-1">Client: meena.iyer@novabank.example</p>
             </details>
           )}
   </>);

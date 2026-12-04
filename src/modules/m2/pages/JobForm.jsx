@@ -1,7 +1,7 @@
 // Create / edit a job (design "Create job"): details, skills, hiring rounds with pass marks, AI screening
 // weights (must add up to 100), where to publish. Save as draft or send for HR approval.
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { jobsApi, jobsExtra } from '../../../api/coreApi';
 import { errorText } from '../../../api/client';
 import useLoad from '../../../shared/hooks/useLoad';
@@ -26,9 +26,16 @@ function blank(d) {
     screening: { weights: { skills: 40, experience: 25, projects: 15, qualification: 10, other: 10 }, cutoff: d.shortlist_cutoff, review_min: d.review_min } };
 }
 
+// A client's job request prefills the new job (client portal flow): the recruiter completes the rest
+function fromRequest(d, r) {
+  return { ...blank(d), title: r.title, client: r.client, location: r.location, openings: r.openings, exp_min: r.exp_min, exp_max: r.exp_max,
+    salary_min: r.salary_min / L, salary_max: r.salary_max / L, skills: r.skills, description: r.notes || '', request_id: r.id };
+}
+
 function Form({ meta, job }) {
   const nav = useNavigate();
-  const [f, setF] = useState(() => (job ? { ...job, client: job.client || '', salary_min: job.salary_min / L, salary_max: job.salary_max / L } : blank(meta.defaults)));
+  const request = useLocation().state?.request;
+  const [f, setF] = useState(() => (job ? { ...job, client: job.client || '', salary_min: job.salary_min / L, salary_max: job.salary_max / L } : request ? fromRequest(meta.defaults, request) : blank(meta.defaults)));
   const [skill, setSkill] = useState('');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -59,7 +66,7 @@ function Form({ meta, job }) {
 
   return (
     <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); save(!editingLive); }} noValidate>
-      <PageHeader title={job ? `Edit · ${job.title}` : 'Create a job'} sub={job?.status === 'pending' ? 'Waiting for HR approval · your changes go into the same request.' : editingLive ? 'Changes apply to the live job straight away.' : 'Save a draft any time. HR approves before it goes live.'}>
+      <PageHeader title={job ? `Edit · ${job.title}` : 'Create a job'} sub={!job && request ? `From ${request.client}’s job request · ${request.client} approves the job in their portal before HR publishes it.` : job?.status === 'pending' ? 'Waiting for HR approval · your changes go into the same request.' : editingLive ? 'Changes apply to the live job straight away.' : 'Save a draft any time. HR approves before it goes live.'}>
         <Link to={job ? `/jobs/${job.id}` : '/jobs'} className="btn-ghost">Cancel</Link>
       </PageHeader>
       <ol className="flex flex-wrap items-center gap-2 text-xs font-bold" aria-label="Job status">
